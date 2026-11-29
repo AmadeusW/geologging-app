@@ -130,7 +130,7 @@ final class DefaultMapTests: XCTestCase {
         var m = machine()
         _ = m.press(.middleRight, at: 0)
         XCTAssertEqual(m.press(.bottomLeft, at: 0.2),
-                       [.committed(label: "personal vehicle idling", keys: [.middleRight, .bottomLeft])])
+                       [.committed(label: "idling", keys: [.middleRight, .bottomLeft])])
     }
 
     func testLegendAfterNine() {
