@@ -58,6 +58,10 @@ final class Session {
     /// Touch and keyboard both come through here.
     func press(_ key: Key) {
         dimmer.wake()
+        guard recording.isRecording else {
+            recording.promptToRecord()
+            return
+        }
         sequence.press(key)
     }
 

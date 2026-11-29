@@ -11,6 +11,11 @@ final class RecordingState {
     @ObservationIgnored private var accumulated: TimeInterval = 0
     @ObservationIgnored private var resumedAt: Date?
 
+    /// Bumped when a key is pressed while not recording; the button flashes on each change.
+    private(set) var promptCount = 0
+
+    func promptToRecord() { promptCount += 1 }
+
     var isRecording: Bool { phase == .recording }
 
     /// Title of the toolbar button for the current phase.

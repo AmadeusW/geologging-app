@@ -60,6 +60,10 @@ struct ContentView: View {
             Button(session.recording.buttonTitle) { session.recording.toggle() }
                 .buttonStyle(.borderedProminent)
                 .tint(session.recording.isRecording ? .orange : .red)
+                .phaseAnimator([false, true, false, true, false],
+                               trigger: session.recording.promptCount) { button, lit in
+                    button.brightness(lit ? 0.5 : 0).scaleEffect(lit ? 1.15 : 1)
+                } animation: { _ in .easeInOut(duration: 0.15) }
         }
     }
 
