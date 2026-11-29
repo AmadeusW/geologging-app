@@ -8,10 +8,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             VStack(spacing: 12) {
-                Text(statusLine)
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(.gray)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                topBar
 
                 KeyGrid(legend: session.sequence.legend,
                         pending: session.sequence.pending,
@@ -41,6 +38,33 @@ struct ContentView: View {
         .statusBarHidden(session.dimmer.isDimmed)
         .persistentSystemOverlays(session.dimmer.isDimmed ? .hidden : .automatic)
         .sensoryFeedback(.impact, trigger: session.log.entries.count)
+    }
+
+    private var topBar: some View {
+        HStack {
+            Circle()
+                .fill(.red)
+                .frame(width: 10, height: 10)
+                .phaseAnimator([1.0, 0.15], trigger: session.recording.isRecording) { dot, opacity in
+                    dot.opacity(session.recording.isRecording ? opacity : 0)
+                } animation: { _ in .easeInOut(duration: 0.6) }
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(session.recording.display(at: context.date))
+                    .font(.title3.monospacedDigit().bold())
+                    .foregroundStyle(.white)
+            }
+            Spacer()
+            Text(statusLine)
+                .font(.footnote.monospaced())
+                .foregroundStyle(.gray)
+            Button(session.recording.buttonTitle) { session.recording.toggle() }
+                .buttonStyle(.borderedProminent)
+                .tint(session.recording.isRecording ? .orange : .red)
+                .phaseAnimator([false, true, false, true, false],
+                               trigger: session.recording.promptCount) { button, lit in
+                    button.brightness(lit ? 0.5 : 0).scaleEffect(lit ? 1.15 : 1)
+                } animation: { _ in .easeInOut(duration: 0.15) }
+        }
     }
 
     private var statusLine: String {

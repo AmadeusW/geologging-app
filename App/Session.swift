@@ -14,6 +14,7 @@ final class Session {
     let dimmer = ScreenDimmer()
     let track: TrackRecorder
     let history = TrackHistory()
+    let recording = RecordingState()
 
     private let logStore = EntryLogStore()
     private let trackStore = TrackStore()
@@ -23,12 +24,15 @@ final class Session {
         trackSettings = ConfigFile<TrackSettings>(name: "track-settings.json").load()
         track = TrackRecorder(settings: trackSettings, store: trackStore)
 
-        sequence.onCommit = { [log, location] label, keys in
+        sequence.onCommit = { [log, location, recording] label, keys in
+            guard recording.isRecording else { return }
             log.add(LogEntry(timestamp: Date(), label: label,
                              csvLabel: SequenceMap.default.csvLabel(for: keys),
                              keys: keys, fix: location.latest))
         }
-        location.onFix = { [track] fix in track.offer(fix) }
+        location.onFix = { [track, recording] fix in
+            if recording.isRecording { track.offer(fix) }
+        }
     }
 
     private var started = false
@@ -54,6 +58,10 @@ final class Session {
     /// Touch and keyboard both come through here.
     func press(_ key: Key) {
         dimmer.wake()
+        guard recording.isRecording else {
+            recording.promptToRecord()
+            return
+        }
         sequence.press(key)
     }
 
