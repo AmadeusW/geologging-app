@@ -175,8 +175,17 @@ final class CSVTests: XCTestCase {
         ])
         let lines = csv.split(separator: "\n").map(String.init)
         XCTAssertEqual(lines[0], CSV.header)
-        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,7-8,52.500000,13.250000,4.3,2.0")
-        XCTAssertEqual(lines[2], "2023-11-14T22:13:20.000Z,No fix,5,,,,")
+        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,7-8,52.500000,13.250000,4.3,2.0,,,,")
+        XCTAssertEqual(lines[2], "2023-11-14T22:13:20.000Z,No fix,5,,,,,,,,")
+    }
+
+    func testRenderWithSound() {
+        let t = Date(timeIntervalSince1970: 1_700_000_000)
+        let sound = SoundSummary(averagePower: -31.04, peakPower: -12.5, soundClass: "car_horn", classConfidence: 0.876)
+        let csv = CSV.render([LogEntry(timestamp: t, label: "A", keys: [.center], fix: nil, sound: sound)])
+        let lines = csv.split(separator: "\n").map(String.init)
+        XCTAssertTrue(lines[0].hasSuffix(",avg_db,peak_db,sound,sound_confidence"))
+        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,5,,,,,-31.0,-12.5,car_horn,0.88")
     }
 
     func testEscaping() {

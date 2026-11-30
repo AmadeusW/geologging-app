@@ -29,6 +29,17 @@
             <key>MinimumValue</key><integer>5</integer>
             <key>MaximumValue</key><integer>30</integer>
         </dict>
+        <dict>
+            <key>Type</key><string>PSGroupSpecifier</string>
+            <key>Title</key><string>Microphone</string>
+            <key>FooterText</key><string>Adds sound level and sound type to each entry while recording. Choose the microphone with the mic button in the app.</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSToggleSwitchSpecifier</string>
+            <key>Title</key><string>Record sound</string>
+            <key>Key</key><string>micEnabled</string>
+            <key>DefaultValue</key><true/>
+        </dict>
     </array>
 </dict>
 </plist>

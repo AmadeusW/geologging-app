@@ -57,13 +57,29 @@ struct ContentView: View {
             Text(statusLine)
                 .font(.footnote.monospaced())
                 .foregroundStyle(.gray)
-            Button(session.recording.buttonTitle) { session.recording.toggle() }
+            micMenu
+            Button(session.recording.buttonTitle) { session.toggleRecording() }
                 .buttonStyle(.borderedProminent)
                 .tint(session.recording.isRecording ? .orange : .red)
                 .phaseAnimator([false, true, false, true, false],
                                trigger: session.recording.promptCount) { button, lit in
                     button.brightness(lit ? 0.5 : 0).scaleEffect(lit ? 1.15 : 1)
                 } animation: { _ in .easeInOut(duration: 0.15) }
+        }
+    }
+
+    /// Microphone picker (iOS Settings can't list devices, so it lives here).
+    private var micMenu: some View {
+        Menu {
+            Picker("Microphone", selection: Binding(get: { session.sound.selectedInputUID },
+                                                    set: { session.sound.selectedInputUID = $0 })) {
+                Text("Automatic").tag(String?.none)
+                ForEach(session.sound.inputs) { input in
+                    Text(input.name).tag(String?.some(input.id))
+                }
+            }
+        } label: {
+            Image(systemName: AmbientSoundService.isEnabled ? "mic" : "mic.slash")
         }
     }
 

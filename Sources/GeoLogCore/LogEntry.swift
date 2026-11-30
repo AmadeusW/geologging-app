@@ -21,18 +21,22 @@ public struct LogEntry: Equatable {
     public var csvLabel: String?
     public var keys: [Key]
     public var fix: LocationFix?
+    /// Max sound level / best sound class since the previous entry; nil if the mic was off.
+    public var sound: SoundSummary?
 
-    public init(timestamp: Date, label: String, csvLabel: String? = nil, keys: [Key], fix: LocationFix?) {
+    public init(timestamp: Date, label: String, csvLabel: String? = nil, keys: [Key], fix: LocationFix?,
+                sound: SoundSummary? = nil) {
         self.timestamp = timestamp
         self.label = label
         self.csvLabel = csvLabel
         self.keys = keys
         self.fix = fix
+        self.sound = sound
     }
 }
 
 public enum CSV {
-    public static let header = "timestamp,label,keys,latitude,longitude,accuracy_m,fix_age_s"
+    public static let header = "timestamp,label,keys,latitude,longitude,accuracy_m,fix_age_s,avg_db,peak_db,sound,sound_confidence"
 
     public static func render(_ entries: [LogEntry]) -> String {
         let iso = ISO8601DateFormatter()
@@ -54,6 +58,13 @@ public enum CSV {
             } else {
                 fields += ["", "", "", ""]
             }
+            let s = e.sound
+            fields += [
+                s?.averagePower.map { String(format: "%.1f", $0) } ?? "",
+                s?.peakPower.map { String(format: "%.1f", $0) } ?? "",
+                s?.soundClass.map(escape) ?? "",
+                s?.classConfidence.map { String(format: "%.2f", $0) } ?? "",
+            ]
             lines.append(fields.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"

@@ -15,6 +15,7 @@ final class Session {
     let track: TrackRecorder
     let history = TrackHistory()
     let recording = RecordingState()
+    let sound = AmbientSoundService()
 
     private let logStore = EntryLogStore()
     private let trackStore = TrackStore()
@@ -24,11 +25,11 @@ final class Session {
         trackSettings = ConfigFile<TrackSettings>(name: "track-settings.json").load()
         track = TrackRecorder(settings: trackSettings, store: trackStore)
 
-        sequence.onCommit = { [log, location, recording] label, keys in
+        sequence.onCommit = { [log, location, recording, sound] label, keys in
             guard recording.isRecording else { return }
             log.add(LogEntry(timestamp: Date(), label: label,
                              csvLabel: SequenceMap.default.csvLabel(for: keys),
-                             keys: keys, fix: location.latest))
+                             keys: keys, fix: location.latest, sound: sound.drain()))
         }
         location.onFix = { [track, recording] fix in
             if recording.isRecording { track.offer(fix) }
@@ -42,6 +43,7 @@ final class Session {
     func start() {
         guard UIApplication.shared.applicationState == .active else { return }
         location.start()
+        updateSound()
         guard !started else { return }
         started = true
         sequence.start()
@@ -53,6 +55,16 @@ final class Session {
                 flush()
             }
         }
+    }
+
+    func toggleRecording() {
+        recording.toggle()
+        updateSound()
+    }
+
+    /// The microphone runs only while recording and the app is active.
+    private func updateSound() {
+        sound.update(shouldRun: recording.isRecording && UIApplication.shared.applicationState == .active)
     }
 
     /// Touch and keyboard both come through here.
@@ -74,6 +86,7 @@ final class Session {
     func terminate() {
         flush()
         location.stop()
+        sound.update(shouldRun: false)
     }
 
     func sceneChanged(to phase: ScenePhase) {
@@ -84,6 +97,7 @@ final class Session {
         case .background:
             flush()
             location.stop()
+            sound.update(shouldRun: false)
         @unknown default: break
         }
     }

@@ -2,7 +2,7 @@
 
 Native iOS app (SwiftUI) used while walking around a city. A 9-key USB keypad (or the on-screen
 3x3 grid) drives a state machine; each completed key sequence becomes a log row:
-`timestamp, label, keys, latitude, longitude, accuracy_m, fix_age_s`.
+`timestamp, label, keys, latitude, longitude, accuracy_m, fix_age_s, avg_db, peak_db, sound, sound_confidence`.
 Rows live in memory and are flushed to a CSV in the app's Documents folder every 60 s
 (visible in the Files app: file sharing is enabled).
 
@@ -23,6 +23,10 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
   - `TrackRecorder` (this session, thinned by `TrackSampler`) / `TrackHistory` (past sessions)
     / `TrackStore` (append-only files, `Documents/tracks/`)
   - `TrackMapView`: SwiftUI `Map`; MapKit provides user dot, heading, camera follow
+  - `AmbientSoundService`: one `AVAudioEngine` tap -> `LevelMeter` (dBFS avg/peak) + `SoundAnalysis`;
+    max level and most confident class since the last row via `SoundAccumulator` (Core). Runs only
+    while recording and active. `micEnabled` toggle in Settings.bundle; device picked with the mic
+    menu in the top bar (`micInputUID`), since Settings.bundle can't list devices.
   - `ScreenDimmer`, `ContentView` (layout), `Storage`, `ConfigFile`
 - Map layers: past sessions (faint blue), this session (orange), logged-entry emoji markers
   (same emoji as the keypad, from `SequenceMap.default`). User-editable JSON in Documents,
