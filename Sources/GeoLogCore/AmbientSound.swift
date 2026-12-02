@@ -20,6 +20,13 @@ public enum LevelMeter {
         return (decibels(rms), decibels(peak))
     }
 
+    /// Position of `db` on a meter whose left edge is `minDB` and right edge 0 dBFS, clamped
+    /// to 0...1. nil (no reading) is 0.
+    public static func fraction(_ db: Double?, minDB: Double = -80) -> Double {
+        guard let db, minDB < 0 else { return 0 }
+        return min(1, max(0, (db - minDB) / -minDB))
+    }
+
     static func decibels(_ amplitude: Double) -> Double {
         guard amplitude > 0 else { return floorDB }
         return max(floorDB, 20 * log10(amplitude))
@@ -42,6 +49,12 @@ public struct SoundSummary: Equatable {
         self.peakPower = peakPower
         self.soundClass = soundClass
         self.classConfidence = classConfidence
+    }
+
+    /// `SoundAnalysis` identifier made readable: "car_horn" -> "Car horn".
+    public static func displayName(_ identifier: String) -> String {
+        let words = identifier.replacingOccurrences(of: "_", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 }
 
@@ -66,10 +79,13 @@ public struct SoundAccumulator {
         hasData = true
     }
 
+    /// What has been collected so far (nil if nothing), without starting over.
+    public var current: SoundSummary? { hasData ? summary : nil }
+
     /// Returns what was collected (nil if the microphone delivered nothing) and starts over.
     public mutating func drain() -> SoundSummary? {
         defer { reset() }
-        return hasData ? summary : nil
+        return current
     }
 
     public mutating func reset() {

@@ -28,7 +28,10 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
     while recording and active. `micEnabled` toggle in Settings.bundle; device picked with the mic
     menu in the bottom bar's Microphone mode (`micInputUID`), since Settings.bundle can't list devices.
   - `BottomBar`: timer/record button, display-mode buttons (Map, Log, Microphone,
-    Accelerometer; only Map has content so far), mode-specific control on the right
+    Accelerometer), mode-specific control on the right. Map and Microphone have views; the others
+    show the map for now
+  - `SoundPanel`: Microphone mode's view in the map's place: live avg/peak dBFS bars with a tick at
+    the max since the last row (what the row will record), current and best sound class
   - `ScreenDimmer`, `ContentView` (layout), `Storage`, `ConfigFile`
 - Map layers: past sessions (faint blue), this session (orange), logged-entry emoji markers
   (same emoji as the keypad, from `SequenceMap.default`). User-editable JSON in Documents,

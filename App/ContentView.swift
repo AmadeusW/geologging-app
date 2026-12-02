@@ -1,10 +1,10 @@
 import SwiftUI
 import GeoLogCore
 
-/// Layout only: key grid, map, bottom status bar, and the black overlay shown while dimmed.
+/// Layout only: key grid, map (or the selected mode's view), bottom status bar, and the black overlay shown while dimmed.
 struct ContentView: View {
     let session: Session
-    /// Selected in the bottom bar. The bottom half shows the map for every mode for now.
+    /// Selected in the bottom bar. Modes without their own view yet show the map.
     @State private var mode: DisplayMode = .map
 
     var body: some View {
@@ -15,9 +15,7 @@ struct ContentView: View {
                         flashes: session.sequence.flashes,
                         onPress: session.press)
 
-                TrackMapView(pastSegments: session.history.segments,
-                             sessionSegments: session.track.segments,
-                             markers: LogMarker.markers(from: session.log.entries))
+                modeView
                     .clipShape(.rect(cornerRadius: 16))
                     .frame(maxHeight: .infinity)
 
@@ -40,5 +38,17 @@ struct ContentView: View {
         .statusBarHidden(session.dimmer.isDimmed)
         .persistentSystemOverlays(session.dimmer.isDimmed ? .hidden : .automatic)
         .sensoryFeedback(.impact, trigger: session.log.entries.count)
+    }
+
+    /// The area between the key grid and the bottom bar, picked by `mode`.
+    @ViewBuilder private var modeView: some View {
+        switch mode {
+        case .microphone:
+            SoundPanel(sound: session.sound, isRecording: session.recording.isRecording)
+        case .map, .log, .accelerometer:
+            TrackMapView(pastSegments: session.history.segments,
+                         sessionSegments: session.track.segments,
+                         markers: LogMarker.markers(from: session.log.entries))
+        }
     }
 }

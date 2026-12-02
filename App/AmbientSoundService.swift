@@ -20,6 +20,11 @@ final class AmbientSoundService {
     private(set) var isDenied = false
     private(set) var isRunning = false
 
+    /// Latest buffer level and latest classification, for the live display. Empty when stopped.
+    private(set) var live = SoundSummary()
+    /// What the next log row will get: max level / best class since the last row.
+    private(set) var pending: SoundSummary?
+
     /// Chosen microphone's uid; nil = let iOS pick. Persisted. Applied when capture (re)starts
     /// and immediately if running.
     var selectedInputUID: String? {
@@ -55,7 +60,10 @@ final class AmbientSoundService {
     }
 
     /// Max level / best class since the previous call (nil if nothing was captured).
-    func drain() -> SoundSummary? { accumulator.drain() }
+    func drain() -> SoundSummary? {
+        defer { pending = nil }
+        return accumulator.drain()
+    }
 
     /// Starts or stops capture to match what should be happening now. Cheap to call often.
     func update(shouldRun: Bool) {
@@ -81,6 +89,7 @@ final class AmbientSoundService {
         isDenied = false
         guard !Task.isCancelled, wanted else { return }
         accumulator.reset()        // first row after (re)start covers only time since now
+        pending = nil
         startEngine()
         watchers = [
             Task { [weak self] in
@@ -139,7 +148,7 @@ final class AmbientSoundService {
 
             let analyzer = SNAudioStreamAnalyzer(format: format)
             let observer = ClassificationObserver { [weak self] name, confidence in
-                Task { @MainActor in self?.accumulator.addClassification(name, confidence: confidence) }
+                Task { @MainActor in self?.addClassification(name, confidence: confidence) }
             }
             try analyzer.add(try SNClassifySoundRequest(classifierIdentifier: .version1), withObserver: observer)
 
@@ -167,6 +176,7 @@ final class AmbientSoundService {
         observer = nil
         let wasRunning = isRunning
         isRunning = false
+        live = SoundSummary()
         if wasRunning { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
@@ -186,6 +196,17 @@ final class AmbientSoundService {
     private func addLevel(average: Double, peak: Double) {
         guard isRunning else { return }
         accumulator.addLevel(average: average, peak: peak)
+        live.averagePower = average
+        live.peakPower = peak
+        pending = accumulator.current
+    }
+
+    private func addClassification(_ name: String, confidence: Double) {
+        guard isRunning else { return }
+        accumulator.addClassification(name, confidence: confidence)
+        live.soundClass = name
+        live.classConfidence = confidence
+        pending = accumulator.current
     }
 
     // MARK: - Devices
