@@ -33,22 +33,30 @@ public enum LevelMeter {
     }
 }
 
-/// What the microphone heard between two log rows.
+/// What the microphone heard between two log rows. Same measures as the panel's rows, over
+/// the row's span instead of the panel's window. Loudness = buffer RMS level ("current
+/// loudness"), dBFS.
 public struct SoundSummary: Equatable {
-    /// Loudest average (RMS) buffer level, dBFS.
-    public var averagePower: Double?
-    /// Loudest single-sample peak, dBFS.
-    public var peakPower: Double?
+    public var recentMaxLoudness: Double?
+    public var medianLoudness: Double?
     /// Most confident `SoundAnalysis` class (e.g. "car_horn") and its confidence 0...1.
-    public var soundClass: String?
-    public var classConfidence: Double?
+    public var recentSound: String?
+    public var recentSoundConfidence: Double?
 
-    public init(averagePower: Double? = nil, peakPower: Double? = nil,
-                soundClass: String? = nil, classConfidence: Double? = nil) {
-        self.averagePower = averagePower
-        self.peakPower = peakPower
-        self.soundClass = soundClass
-        self.classConfidence = classConfidence
+    public init(recentMaxLoudness: Double? = nil, medianLoudness: Double? = nil,
+                recentSound: String? = nil, recentSoundConfidence: Double? = nil) {
+        self.recentMaxLoudness = recentMaxLoudness
+        self.medianLoudness = medianLoudness
+        self.recentSound = recentSound
+        self.recentSoundConfidence = recentSoundConfidence
+    }
+
+    /// Median of `values` (mean of the middle two for an even count); nil if empty.
+    public static func median(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let mid = sorted.count / 2
+        return sorted.count.isMultiple(of: 2) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
     }
 
     /// `SoundAnalysis` identifier made readable: "car_horn" -> "Car horn".
@@ -58,38 +66,62 @@ public struct SoundSummary: Equatable {
     }
 }
 
-/// Collects the max level and best classification since the last `drain()` (one log row).
+/// Collects levels and classifications since the last log row, with their times, so the
+/// period can be split: `drain(before:)` takes what came before a moment (e.g. a row for what
+/// was heard before a new sound started) and keeps the rest for the next row.
+/// Times are seconds on any monotonic clock.
 public struct SoundAccumulator {
-    private var summary = SoundSummary()
-    private var hasData = false
+    private var levels: [(time: TimeInterval, loudness: Double)] = []
+    private var classes: [(time: TimeInterval, name: String, confidence: Double)] = []
 
     public init() {}
 
-    public mutating func addLevel(average: Double, peak: Double) {
-        summary.averagePower = max(summary.averagePower ?? -.infinity, average)
-        summary.peakPower = max(summary.peakPower ?? -.infinity, peak)
-        hasData = true
+    public mutating func addLevel(_ loudness: Double, at time: TimeInterval) {
+        levels.append((time, loudness))
     }
 
-    public mutating func addClassification(_ name: String, confidence: Double) {
-        if confidence > (summary.classConfidence ?? -.infinity) {
-            summary.soundClass = name
-            summary.classConfidence = confidence
-        }
-        hasData = true
+    public mutating func addClassification(_ name: String, confidence: Double, at time: TimeInterval) {
+        classes.append((time, name, confidence))
     }
 
-    /// What has been collected so far (nil if nothing), without starting over.
-    public var current: SoundSummary? { hasData ? summary : nil }
+    /// Max / median loudness and best class of everything collected (nil if nothing), without starting over.
+    public var current: SoundSummary? { Self.summarize(levels[...], classes[...]) }
 
-    /// Returns what was collected (nil if the microphone delivered nothing) and starts over.
+    /// Returns everything collected (nil if the microphone delivered nothing) and starts over.
     public mutating func drain() -> SoundSummary? {
         defer { reset() }
         return current
     }
 
-    public mutating func reset() {
-        summary = SoundSummary()
-        hasData = false
+    /// Returns what was collected before `cutoff` (nil if nothing) and keeps the rest.
+    public mutating func drain(before cutoff: TimeInterval) -> SoundSummary? {
+        let l = levels.partition(by: { $0.time >= cutoff })
+        let c = classes.partition(by: { $0.time >= cutoff })
+        defer {
+            levels.removeFirst(l)
+            classes.removeFirst(c)
+        }
+        return Self.summarize(levels[..<l], classes[..<c])
     }
+
+    public mutating func reset() {
+        levels.removeAll()
+        classes.removeAll()
+    }
+
+    private static func summarize(_ levels: ArraySlice<(time: TimeInterval, loudness: Double)>,
+                                  _ classes: ArraySlice<(time: TimeInterval, name: String, confidence: Double)>)
+        -> SoundSummary? {
+        guard !levels.isEmpty || !classes.isEmpty else { return nil }
+        let best = classes.max { $0.confidence < $1.confidence }
+        let loudness = levels.map(\.loudness)
+        return SoundSummary(recentMaxLoudness: loudness.max(), medianLoudness: SoundSummary.median(loudness),
+                            recentSound: best?.name, recentSoundConfidence: best?.confidence)
+    }
+}
+
+private extension Array {
+    /// Index of the first element matching `isAfter`; elements arrive in time order, so this
+    /// splits "before" from "after".
+    func partition(by isAfter: (Element) -> Bool) -> Int { firstIndex(where: isAfter) ?? count }
 }

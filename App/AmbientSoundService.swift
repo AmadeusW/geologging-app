@@ -3,9 +3,9 @@ import SoundAnalysis
 import Observation
 import GeoLogCore
 
-/// Listens to the microphone while recording and keeps the max level and best sound class
+/// Listens to the microphone while recording and keeps the max / median loudness and best sound class
 /// since the last log row. One `AVAudioEngine` tap feeds both the level meter
-/// (`LevelMeter`, dBFS like `averagePower`/`peakPower`) and `SoundAnalysis`.
+/// (`LevelMeter`, RMS dBFS) and `SoundAnalysis`.
 ///
 /// The app only runs while active (see `Session`), so no `audio` background mode is needed.
 @Observable @MainActor
@@ -20,10 +20,31 @@ final class AmbientSoundService {
     private(set) var isDenied = false
     private(set) var isRunning = false
 
-    /// Latest buffer level and latest classification, for the live display. Empty when stopped.
-    private(set) var live = SoundSummary()
-    /// What the next log row will get: max level / best class since the last row.
-    private(set) var pending: SoundSummary?
+    /// Latest buffer level ("current loudness", dBFS) and latest classification ("sound now").
+    /// nil when stopped.
+    private(set) var currentLoudness: Double?
+    private(set) var soundNow: String?
+    private(set) var soundNowConfidence: Double?
+    /// Readings of the last `windowDuration` seconds, for the live graph. Cleared when stopped.
+    private(set) var history = SoundHistory(duration: 10)
+    /// "Recent" stats (max level, median, top class); restarts every `windowDuration` seconds
+    /// or early via `restartPeriod()`.
+    private(set) var period = SoundPeriod(duration: 10)
+
+    /// Every classification result (top class of each analysis window), on the main actor.
+    /// Called after the result is in the row accumulator (so rows written from here include it)
+    /// and before it is added to the recent period (so a period restarted from here starts
+    /// with it).
+    @ObservationIgnored var onClassification: ((_ name: String, _ confidence: Double) -> Void)?
+
+    /// iOS Settings > GeoLog > Microphone (`soundWindow`): seconds covered by the graph and the
+    /// "recent" stats. 10 s if never set. Re-read on every reading.
+    static var windowDuration: TimeInterval {
+        SettingValue.seconds(UserDefaults.standard.object(forKey: "soundWindow"), default: 10)
+    }
+
+    /// Clock used for readings and periods (same as `SoundReading.time`).
+    static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// Chosen microphone's uid; nil = let iOS pick. Persisted. Applied when capture (re)starts
     /// and immediately if running.
@@ -59,11 +80,15 @@ final class AmbientSoundService {
         }
     }
 
-    /// Max level / best class since the previous call (nil if nothing was captured).
-    func drain() -> SoundSummary? {
-        defer { pending = nil }
-        return accumulator.drain()
-    }
+    /// Max / median loudness and best class since the previous call (nil if nothing was captured).
+    func drain() -> SoundSummary? { accumulator.drain() }
+
+    /// Max / median loudness and best class from the last row until `cutoff` (`now` clock); the rest stays
+    /// for the next row.
+    func drain(before cutoff: TimeInterval) -> SoundSummary? { accumulator.drain(before: cutoff) }
+
+    /// Starts a new "recent" period now (e.g. right after an automatic log row).
+    func restartPeriod() { period.restart(at: Self.now) }
 
     /// Starts or stops capture to match what should be happening now. Cheap to call often.
     func update(shouldRun: Bool) {
@@ -89,7 +114,6 @@ final class AmbientSoundService {
         isDenied = false
         guard !Task.isCancelled, wanted else { return }
         accumulator.reset()        // first row after (re)start covers only time since now
-        pending = nil
         startEngine()
         watchers = [
             Task { [weak self] in
@@ -153,8 +177,8 @@ final class AmbientSoundService {
             try analyzer.add(try SNClassifySoundRequest(classifierIdentifier: .version1), withObserver: observer)
 
             Self.installTap(on: engine.inputNode, format: format, analyzer: analyzer, queue: analysisQueue) {
-                [weak self] average, peak in
-                Task { @MainActor in self?.addLevel(average: average, peak: peak) }
+                [weak self] loudness in
+                Task { @MainActor in self?.addLevel(loudness) }
             }
             try engine.start()
             self.engine = engine
@@ -176,37 +200,47 @@ final class AmbientSoundService {
         observer = nil
         let wasRunning = isRunning
         isRunning = false
-        live = SoundSummary()
+        currentLoudness = nil
+        soundNow = nil
+        soundNowConfidence = nil
+        history.clear()
+        period.restart(at: nil)
         if wasRunning { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     /// Built outside the main actor on purpose: the block runs on the audio thread.
     private nonisolated static func installTap(on node: AVAudioInputNode, format: AVAudioFormat,
                                                analyzer: SNAudioStreamAnalyzer, queue: DispatchQueue,
-                                               onLevel: @escaping @Sendable (Double, Double) -> Void) {
+                                               onLevel: @escaping @Sendable (Double) -> Void) {
         node.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, when in
             if let channel = buffer.floatChannelData?[0] {
                 let m = LevelMeter.measure(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
-                onLevel(m.average, m.peak)
+                onLevel(m.average)
             }
             queue.async { analyzer.analyze(buffer, atAudioFramePosition: when.sampleTime) }
         }
     }
 
-    private func addLevel(average: Double, peak: Double) {
+    private func addLevel(_ loudness: Double) {
         guard isRunning else { return }
-        accumulator.addLevel(average: average, peak: peak)
-        live.averagePower = average
-        live.peakPower = peak
-        pending = accumulator.current
+        let now = Self.now, window = Self.windowDuration
+        accumulator.addLevel(loudness, at: now)
+        currentLoudness = loudness
+        history.duration = window
+        period.duration = window
+        period.addLevel(average: loudness, at: now)
+        history.add(SoundReading(time: now, average: loudness,
+                                 median: period.median, max: period.maxAverage))
     }
 
     private func addClassification(_ name: String, confidence: Double) {
         guard isRunning else { return }
-        accumulator.addClassification(name, confidence: confidence)
-        live.soundClass = name
-        live.classConfidence = confidence
-        pending = accumulator.current
+        let now = Self.now
+        accumulator.addClassification(name, confidence: confidence, at: now)
+        onClassification?(name, confidence)
+        soundNow = name
+        soundNowConfidence = confidence
+        period.addClassification(name, confidence: confidence, at: now)
     }
 
     // MARK: - Devices

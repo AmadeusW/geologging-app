@@ -58,6 +58,27 @@ final class TrackTests: XCTestCase {
         XCTAssertEqual(m[1].emoji, SequenceMap.fallbackEmoji)
     }
 
+    func testAutomaticRows() {
+        let s = SoundSummary(recentMaxLoudness: -40, medianLoudness: -55, recentSound: "speech", recentSoundConfidence: 0.8)
+        let change = LogEntry.soundChanged(timestamp: t0, fix: fix(0), sound: s)
+        let ambient = LogEntry.ambient(timestamp: t0, fix: fix(1), sound: nil)
+        XCTAssertEqual(change.label, "sound")
+        XCTAssertEqual(ambient.label, "ambient")
+        XCTAssertFalse(change.isKeyPress)
+
+        let key = LogEntry(timestamp: t0, label: "flag", keys: [.middleLeft], fix: fix(2))
+        let m = LogMarker.markers(from: [change, ambient, key])
+        XCTAssertEqual(m.map(\.id), [0, 2])          // interval rows stay off the map
+        XCTAssertEqual(m[0].emoji, LogMarker.soundChangedEmoji)
+        XCTAssertEqual(m[1].emoji, "🚩")
+
+        let lines = CSV.render([change, ambient]).split(separator: "\n")
+        XCTAssertTrue(lines[1].contains(",sound,,"), String(lines[1]))   // empty keys column
+        XCTAssertTrue(lines[1].hasSuffix(",-40.0,-55.0,speech,0.80"), String(lines[1]))
+        XCTAssertTrue(lines[2].contains(",ambient,,"), String(lines[2]))
+        XCTAssertTrue(lines[2].hasSuffix(",,,,"), String(lines[2]))
+    }
+
     func testEveryDefaultEntryHasAnEmoji() {
         for keys in SequenceMap.default.entries.keys {
             XCTAssertNotNil(SequenceMap.default.emojis[keys], "\(keys)")

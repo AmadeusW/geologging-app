@@ -8,26 +8,30 @@
         <dict>
             <key>Type</key><string>PSGroupSpecifier</string>
             <key>Title</key><string>Display</string>
-            <key>FooterText</key><string>Seconds without touch or key press before the screen goes black.</string>
+            <key>FooterText</key><string>Seconds without touch or key press before the screen goes black (default 10).</string>
         </dict>
         <dict>
-            <key>Type</key><string>PSSliderSpecifier</string>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Dim after (s)</string>
             <key>Key</key><string>dimDelay</string>
-            <key>DefaultValue</key><integer>10</integer>
-            <key>MinimumValue</key><integer>3</integer>
-            <key>MaximumValue</key><integer>60</integer>
+            <key>DefaultValue</key><string>10</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
         </dict>
         <dict>
             <key>Type</key><string>PSGroupSpecifier</string>
             <key>Title</key><string>Sequences</string>
-            <key>FooterText</key><string>Seconds to wait for the next key before a pending entry is logged.</string>
+            <key>FooterText</key><string>Seconds to wait for the next key before a pending entry is logged (default 5).</string>
         </dict>
         <dict>
-            <key>Type</key><string>PSSliderSpecifier</string>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Timeout (s)</string>
             <key>Key</key><string>sequenceTimeout</string>
-            <key>DefaultValue</key><integer>5</integer>
-            <key>MinimumValue</key><integer>5</integer>
-            <key>MaximumValue</key><integer>30</integer>
+            <key>DefaultValue</key><string>5</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
         </dict>
         <dict>
             <key>Type</key><string>PSGroupSpecifier</string>
@@ -39,6 +43,46 @@
             <key>Title</key><string>Record sound</string>
             <key>Key</key><string>micEnabled</string>
             <key>DefaultValue</key><true/>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSGroupSpecifier</string>
+            <key>FooterText</key><string>Recent window: seconds shown in the sound graph and covered by the "recent" stats (default 10). While recording, the microphone logs rows by itself: an "ambient" row when nothing was logged for "log at least every" seconds (default 20); and when a new sound is detected (over 50 % confidence), at least "min gap" seconds after the previous row (default 5), an "ambient" row for what came before and a "sound" row for the new sound, split "sound starts before detection" seconds before it was detected (default 2). Any number works; empty or invalid uses the default.</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Recent window (s)</string>
+            <key>Key</key><string>soundWindow</string>
+            <key>DefaultValue</key><string>10</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Log at least every (s)</string>
+            <key>Key</key><string>soundLogInterval</string>
+            <key>DefaultValue</key><string>20</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Min gap before new sound (s)</string>
+            <key>Key</key><string>soundMinGap</string>
+            <key>DefaultValue</key><string>5</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Sound starts before detection (s)</string>
+            <key>Key</key><string>soundPreRoll</string>
+            <key>DefaultValue</key><string>2</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
         </dict>
     </array>
 </dict>

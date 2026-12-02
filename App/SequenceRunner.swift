@@ -24,7 +24,7 @@ final class SequenceRunner {
     /// Seconds, from iOS Settings > GeoLog > Sequences (`sequenceTimeout`); re-read on every
     /// use so changes apply without relaunching. 5 s if never set.
     private static var timeout: TimeInterval {
-        max(1, UserDefaults.standard.object(forKey: "sequenceTimeout") as? Double ?? 5)
+        SettingValue.seconds(UserDefaults.standard.object(forKey: "sequenceTimeout"), default: 5)
     }
 
     func start() {

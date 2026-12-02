@@ -31,23 +31,55 @@ final class AmbientSoundTests: XCTestCase {
     func testAccumulatorKeepsMaxAndResetsOnDrain() {
         var a = SoundAccumulator()
         XCTAssertNil(a.drain())
-        a.addLevel(average: -40, peak: -20)
-        a.addLevel(average: -30, peak: -25)
-        a.addClassification("speech", confidence: 0.6)
-        a.addClassification("siren", confidence: 0.9)
-        a.addClassification("music", confidence: 0.7)
-        XCTAssertEqual(a.drain(), SoundSummary(averagePower: -30, peakPower: -20,
-                                               soundClass: "siren", classConfidence: 0.9))
+        a.addLevel(-40, at: 0)
+        a.addLevel(-30, at: 1)
+        a.addClassification("speech", confidence: 0.6, at: 0)
+        a.addClassification("siren", confidence: 0.9, at: 1)
+        a.addClassification("music", confidence: 0.7, at: 2)
+        XCTAssertEqual(a.drain(), SoundSummary(recentMaxLoudness: -30, medianLoudness: -35,
+                                               recentSound: "siren", recentSoundConfidence: 0.9))
         XCTAssertNil(a.drain())
     }
 
     func testCurrentPeeksWithoutResetting() {
         var a = SoundAccumulator()
         XCTAssertNil(a.current)
-        a.addLevel(average: -40, peak: -20)
-        XCTAssertEqual(a.current, SoundSummary(averagePower: -40, peakPower: -20))
-        XCTAssertEqual(a.drain(), SoundSummary(averagePower: -40, peakPower: -20))
+        a.addLevel(-40, at: 0)
+        XCTAssertEqual(a.current, SoundSummary(recentMaxLoudness: -40, medianLoudness: -40))
+        XCTAssertEqual(a.drain(), SoundSummary(recentMaxLoudness: -40, medianLoudness: -40))
         XCTAssertNil(a.current)
+    }
+
+    func testDrainBeforeSplitsAtCutoff() {
+        var a = SoundAccumulator()
+        a.addLevel(-60, at: 0)
+        a.addClassification("wind", confidence: 0.7, at: 1)
+        a.addLevel(-30, at: 8.5)          // the siren starts
+        a.addClassification("siren", confidence: 0.9, at: 10)  // ...and is recognised
+        XCTAssertEqual(a.drain(before: 8), SoundSummary(recentMaxLoudness: -60, medianLoudness: -60,
+                                                        recentSound: "wind", recentSoundConfidence: 0.7))
+        XCTAssertEqual(a.drain(), SoundSummary(recentMaxLoudness: -30, medianLoudness: -30,
+                                               recentSound: "siren", recentSoundConfidence: 0.9))
+        XCTAssertNil(a.drain(before: 100))
+    }
+
+    func testSettingValue() {
+        XCTAssertEqual(SettingValue.seconds(nil, default: 5), 5)
+        XCTAssertEqual(SettingValue.seconds("300", default: 5), 300)
+        XCTAssertEqual(SettingValue.seconds(" 2,5 ", default: 5), 2.5)
+        XCTAssertEqual(SettingValue.seconds(NSNumber(value: 45), default: 5), 45)
+        XCTAssertEqual(SettingValue.seconds("abc", default: 5), 5)
+        XCTAssertEqual(SettingValue.seconds("-1", default: 5), 5)
+        XCTAssertEqual(SettingValue.seconds("0", default: 5), 5)
+        XCTAssertEqual(SettingValue.seconds("0", default: 5, allowZero: true), 0)
+    }
+
+    func testAccumulatorMedian() {
+        var a = SoundAccumulator()
+        for (i, db) in [-70.0, -40, -60, -50, -65].enumerated() { a.addLevel(db, at: Double(i)) }
+        XCTAssertEqual(a.drain()?.medianLoudness, -60)
+        XCTAssertNil(SoundSummary.median([]))
+        XCTAssertEqual(SoundSummary.median([-10, -20]), -15)
     }
 
     func testMeterFraction() {

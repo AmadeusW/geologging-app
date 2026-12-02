@@ -2,8 +2,11 @@ import SwiftUI
 import GeoLogCore
 
 /// Microphone display mode: takes the map's place and shows what is being captured.
-/// Each meter shows the live level (bar) and the max since the last log row (tick + number on
-/// the right), which is the value the next row will record.
+/// Top: graph of the last `history.duration` seconds. Below: current level, then the "recent"
+/// stats of the current `SoundPeriod` (restarts every `period.duration` seconds).
+///
+/// Service properties that change at the reading rate (current values, `history`, `period`) are only
+/// read inside the subviews, so only they re-render per reading.
 struct SoundPanel: View {
     let sound: AmbientSoundService
     let isRecording: Bool
@@ -33,55 +36,73 @@ struct SoundPanel: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            LevelRow(title: "Average loudness", live: sound.live.averagePower,
-                     max: sound.pending?.averagePower, tint: .orange)
-            LevelRow(title: "Max loudness", live: sound.live.peakPower,
-                     max: sound.pending?.peakPower, tint: .red)
-            Divider()
-            ClassRow(title: "Sound now", name: sound.live.soundClass,
-                     confidence: sound.live.classConfidence)
-            ClassRow(title: "Best since last entry", name: sound.pending?.soundClass,
-                     confidence: sound.pending?.classConfidence)
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 8) {
+            GraphSection(sound: sound)
+                .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
+            StatsSection(sound: sound)
         }
-        .padding()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
-/// Title, live dBFS value, bar with a tick at the max since the last row.
+/// Reads `history` only.
+private struct GraphSection: View {
+    let sound: AmbientSoundService
+
+    var body: some View {
+        SoundGraph(readings: sound.history.readings, duration: sound.history.duration)
+    }
+}
+
+/// Reads the current values and `period`.
+private struct StatsSection: View {
+    let sound: AmbientSoundService
+
+    var body: some View {
+        let period = sound.period
+        let window = "last \(Int(period.duration.rounded())) s"
+        VStack(alignment: .leading, spacing: 6) {
+            LevelRow(title: "Current loudness", db: sound.currentLoudness, tint: .orange)
+            LevelRow(title: "Recent max loudness", db: period.maxAverage, tint: .red)
+            LevelRow(title: "Median loudness", db: period.median, tint: .yellow)
+            Divider()
+            ClassRow(title: "Sound now", name: sound.soundNow, confidence: sound.soundNowConfidence)
+            ClassRow(title: "Recent sound", name: period.topClass, confidence: period.topConfidence)
+            Text("Recent and median values cover the \(window)")
+                .font(.caption2)
+                .foregroundStyle(.gray)
+        }
+    }
+}
+
+/// One line: title left, bar middle, dBFS value right.
 private struct LevelRow: View {
     let title: String
-    let live: Double?
-    let max: Double?
+    let db: Double?
     let tint: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.subheadline).foregroundStyle(.gray)
-                Spacer()
-                Text(Self.format(live)).font(.title2.monospacedDigit().bold())
-                Text("max \(Self.format(max))")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.gray)
-            }
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(.gray)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 130, alignment: .leading)
             GeometryReader { geo in
-                let width = geo.size.width
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.12))
                     Capsule().fill(tint)
-                        .frame(width: width * LevelMeter.fraction(live))
-                        .animation(.linear(duration: 0.1), value: live)
-                    if max != nil {
-                        Rectangle().fill(.white)
-                            .frame(width: 2)
-                            .offset(x: Swift.max(0, width * LevelMeter.fraction(max) - 1))
-                    }
+                        .frame(width: geo.size.width * LevelMeter.fraction(db))
+                        .animation(.linear(duration: 0.1), value: db)
                 }
             }
-            .frame(height: 14)
+            .frame(height: 10)
+            Text(Self.format(db))
+                .font(.callout.monospacedDigit().bold())
+                .frame(width: 60, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -92,25 +113,27 @@ private struct LevelRow: View {
     }
 }
 
-/// Sound class name and confidence.
+/// One line: title left, class name, confidence right.
 private struct ClassRow: View {
     let title: String
     let name: String?
     let confidence: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.subheadline).foregroundStyle(.gray)
-            HStack(alignment: .firstTextBaseline) {
-                Text(name.map(SoundSummary.displayName) ?? "–")
-                    .font(.title3.bold())
-                    .lineLimit(1)
-                Spacer()
-                if let confidence {
-                    Text("\(Int((confidence * 100).rounded())) %")
-                        .font(.body.monospacedDigit())
-                        .foregroundStyle(.gray)
-                }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(.gray)
+                .lineLimit(1)
+                .frame(width: 130, alignment: .leading)
+            Text(name.map(SoundSummary.displayName) ?? "–")
+                .font(.callout.bold())
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if let confidence {
+                Text("\(Int((confidence * 100).rounded())) %")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.gray)
             }
         }
         .accessibilityElement(children: .combine)

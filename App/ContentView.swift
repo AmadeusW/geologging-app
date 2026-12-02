@@ -37,7 +37,8 @@ struct ContentView: View {
         .background(.black)
         .statusBarHidden(session.dimmer.isDimmed)
         .persistentSystemOverlays(session.dimmer.isDimmed ? .hidden : .automatic)
-        .sensoryFeedback(.impact, trigger: session.log.entries.count)
+        // Key-press rows only: automatic sound rows must not buzz.
+        .sensoryFeedback(.impact, trigger: session.log.entries.lazy.filter(\.isKeyPress).count)
     }
 
     /// The area between the key grid and the bottom bar, picked by `mode`.

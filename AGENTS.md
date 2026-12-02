@@ -2,7 +2,9 @@
 
 Native iOS app (SwiftUI) used while walking around a city. A 9-key USB keypad (or the on-screen
 3x3 grid) drives a state machine; each completed key sequence becomes a log row:
-`timestamp, label, keys, latitude, longitude, accuracy_m, fix_age_s, avg_db, peak_db, sound, sound_confidence`.
+`timestamp, label, keys, latitude, longitude, accuracy_m, fix_age_s, recent_max_loudness_db,
+median_loudness_db, recent_sound, recent_sound_confidence` (sound columns named after the panel rows,
+covering the time since the previous row).
 Rows live in memory and are flushed to a CSV in the app's Documents folder every 60 s
 (visible in the Files app: file sharing is enabled).
 
@@ -13,6 +15,8 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
   interval), `TrackCSV` (append-only format), `Track.segments` (split on gaps).
   `Markers.swift`: `LogMarker` (entry placed on the map, emoji from `SequenceMap`).
   `SequenceMap.default` is the one table of sequence -> label -> emoji, shared by keypad and map.
+  `AmbientSound.swift` / `SoundWindow.swift`: `LevelMeter`, `SoundAccumulator` (per log row),
+  `SoundHistory` (graph), `SoundPeriod` ("recent" stats), `SoundAutoLog` (when the mic logs a row).
 - `Tests/GeoLogCoreTests/` - XCTest. Runs on Linux and macOS with `swift test`.
 - `App/` - thin iOS 27 shell (SwiftUI, `@Observable`, async/await, no Combine). One file per
   responsibility; `Session` only wires them together:
@@ -24,19 +28,28 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
     / `TrackStore` (append-only files, `Documents/tracks/`)
   - `TrackMapView`: SwiftUI `Map`; MapKit provides user dot, heading, camera follow
   - `AmbientSoundService`: one `AVAudioEngine` tap -> `LevelMeter` (dBFS avg/peak) + `SoundAnalysis`;
-    max level and most confident class since the last row via `SoundAccumulator` (Core). Runs only
+    max / median loudness and most confident class since the last row via `SoundAccumulator` (Core). Runs only
     while recording and active. `micEnabled` toggle in Settings.bundle; device picked with the mic
     menu in the bottom bar's Microphone mode (`micInputUID`), since Settings.bundle can't list devices.
   - `BottomBar`: timer/record button, display-mode buttons (Map, Log, Microphone,
     Accelerometer), mode-specific control on the right. Map and Microphone have views; the others
     show the map for now
-  - `SoundPanel`: Microphone mode's view in the map's place: live avg/peak dBFS bars with a tick at
-    the max since the last row (what the row will record), current and best sound class
+  - `SoundPanel` + `SoundGraph`: Microphone mode's view in the map's place: scrolling level graph
+    over the last `soundWindow` s (default 10), current loudness, recent max / median (restart every
+    window), sound now, recent top sound. Values are dBFS (negative, 0 = full scale), not dB SPL.
+  - `SoundAutoLogger`: while recording with the mic running, writes rows without keys. A new
+    class with confidence > 50 % is reported at once, or once `soundMinGap` s (default 5) since the
+    previous row have passed (a more confident new class meanwhile replaces it). Then two rows:
+    "ambient" = since the previous row until `soundPreRoll` s (default 2) before detection, and
+    "sound" = since then (🔊 on the map); the recent window restarts. Also "ambient" when no row
+    was written for `soundLogInterval` s (default 20). "ambient" rows aren't on the map.
   - `ScreenDimmer`, `ContentView` (layout), `Storage`, `ConfigFile`
 - Map layers: past sessions (faint blue), this session (orange), logged-entry emoji markers
   (same emoji as the keypad, from `SequenceMap.default`). User-editable JSON in Documents,
   written with defaults on first run: `track-settings.json` (`sampleInterval` default 5 s,
   `maxAccuracy`, `maxGap`). No in-app editor yet.
+- iOS Settings (Settings.bundle): numeric values are text fields with no upper bounds, parsed by
+  `SettingValue` (Core); invalid/negative falls back to the default.
 - `project.yml` - XcodeGen spec. The `.xcodeproj` is generated and git-ignored.
 
 ## Dev environment
