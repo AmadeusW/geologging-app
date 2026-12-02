@@ -26,7 +26,9 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
   - `AmbientSoundService`: one `AVAudioEngine` tap -> `LevelMeter` (dBFS avg/peak) + `SoundAnalysis`;
     max level and most confident class since the last row via `SoundAccumulator` (Core). Runs only
     while recording and active. `micEnabled` toggle in Settings.bundle; device picked with the mic
-    menu in the top bar (`micInputUID`), since Settings.bundle can't list devices.
+    menu in the bottom bar's Microphone mode (`micInputUID`), since Settings.bundle can't list devices.
+  - `BottomBar`: timer/record button, display-mode buttons (Map, Log, Microphone,
+    Accelerometer; only Map has content so far), mode-specific control on the right
   - `ScreenDimmer`, `ContentView` (layout), `Storage`, `ConfigFile`
 - Map layers: past sessions (faint blue), this session (orange), logged-entry emoji markers
   (same emoji as the keypad, from `SequenceMap.default`). User-editable JSON in Documents,

@@ -31,11 +31,11 @@ final class RecordingState {
         accumulated + (resumedAt.map { now.timeIntervalSince($0) } ?? 0)
     }
 
-    /// "READY" before the first start, otherwise hh:mm:ss.
+    /// "READY" before the first start, otherwise h:mm:ss.
     func display(at now: Date = Date()) -> String {
         guard phase != .ready else { return "READY" }
         let s = Int(elapsed(at: now))
-        return String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        return String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
 
     func toggle() {
