@@ -44,11 +44,12 @@ public struct SoundHistory {
     public mutating func clear() { readings.removeAll() }
 }
 
-/// Stats of the "recent" period shown in the panel: max level, median level and most confident
-/// class since `start`. The period restarts by itself once `duration` has passed (checked when
-/// data arrives) and can be restarted early with `restart(at:)`.
+/// Stats of the "recent" period shown in the panel and stored with track points and key rows:
+/// max level, median level and most confident class since `start`. Runs until `restart(at:)`
+/// (the app restarts it at every GPS track point), or restarts by itself once `maxDuration` has
+/// passed (checked when data arrives), so a GPS drop-out doesn't make it cover minutes.
 public struct SoundPeriod {
-    public var duration: TimeInterval
+    public var maxDuration: TimeInterval
     /// When the current period began; nil until the first data arrives.
     public private(set) var start: TimeInterval?
     /// Highest buffer RMS level ("current loudness") in the period, dBFS.
@@ -57,10 +58,17 @@ public struct SoundPeriod {
     public private(set) var topConfidence: Double?
     private var averages: [Double] = []
 
-    public init(duration: TimeInterval) { self.duration = duration }
+    public init(maxDuration: TimeInterval) { self.maxDuration = maxDuration }
 
     /// Median of the buffer RMS levels in the period, dBFS.
     public var median: Double? { SoundSummary.median(averages) }
+
+    /// The period's stats as stored in rows and track points; nil if nothing was captured.
+    public var summary: SoundSummary? {
+        guard maxAverage != nil || topClass != nil else { return nil }
+        return SoundSummary(recentMaxLoudness: maxAverage, medianLoudness: median,
+                            recentSound: topClass, recentSoundConfidence: topConfidence)
+    }
 
     public mutating func addLevel(average: Double, at time: TimeInterval) {
         rollIfNeeded(at: time)
@@ -86,40 +94,36 @@ public struct SoundPeriod {
     }
 
     private mutating func rollIfNeeded(at time: TimeInterval) {
-        if let start, time - start < duration { return }
+        if let start, time - start < maxDuration { return }
         restart(at: time)
     }
 }
 
-/// Decides when the microphone alone should write log rows:
-/// - The classifier reports a class with confidence above `threshold` that differs from the
-///   last such class: `.soundChanged(name, at: detected)`. The caller writes two rows: what was
-///   heard up to `preRoll` seconds before `detected` (the sound's start usually lands a bit
-///   earlier than the classifier notices it), then the new sound since then.
-///   If fewer than `minGap` seconds have passed since the previous row (any row), the sound is
-///   kept as a candidate and reported by `tick` once the gap is over (or the interval is up);
-///   a more confident new sound replaces the candidate.
-/// - No row was written for `interval` seconds: `tick` returns `.interval`.
+/// Decides when the microphone alone should write a log row: the classifier reports a class
+/// with confidence above `threshold` that differs from the last such class:
+/// `.soundChanged(name, at: detected)`. The caller writes a row for the new sound, starting
+/// `preRoll` seconds before `detected` (the sound's start usually lands a bit earlier than the
+/// classifier notices it).
+/// If fewer than `minGap` seconds have passed since the previous row (any row), the sound is
+/// kept as a candidate and reported by `tick` once the gap is over; a more confident new sound
+/// replaces the candidate.
 /// Call `rowWritten(at:)` after every row, key-press rows included.
 public struct SoundAutoLog {
     public enum Reason: Equatable {
         /// A new sound, first detected at `at` (same clock as the other times).
         case soundChanged(String, at: TimeInterval)
-        case interval
     }
 
     public var threshold: Double
     /// Seconds after any row before a sound change is reported.
     public var minGap: TimeInterval
-    public var interval: TimeInterval
     private var lastClass: String?
     private var lastRow: TimeInterval?
     private var candidate: (name: String, confidence: Double, time: TimeInterval)?
 
-    public init(threshold: Double = 0.5, minGap: TimeInterval = 5, interval: TimeInterval = 20) {
+    public init(threshold: Double = 0.5, minGap: TimeInterval = 5) {
         self.threshold = threshold
         self.minGap = minGap
-        self.interval = interval
     }
 
     public mutating func classification(_ name: String, confidence: Double,
@@ -132,17 +136,8 @@ public struct SoundAutoLog {
         return fireCandidate(at: now)
     }
 
-    /// A candidate whose gap is over; otherwise `.interval` once `interval` has passed since
-    /// the last row (or since the first tick), and on every tick after that until
-    /// `rowWritten(at:)` is called.
-    public mutating func tick(at now: TimeInterval) -> Reason? {
-        if let reason = fireCandidate(at: now) { return reason }
-        guard let lastRow else {
-            lastRow = now
-            return nil
-        }
-        return now - lastRow >= interval ? .interval : nil
-    }
+    /// A candidate whose gap is over.
+    public mutating func tick(at now: TimeInterval) -> Reason? { fireCandidate(at: now) }
 
     /// The row used up the audio so far, so a pending candidate is dropped too.
     public mutating func rowWritten(at time: TimeInterval) {
@@ -159,7 +154,7 @@ public struct SoundAutoLog {
 
     private mutating func fireCandidate(at now: TimeInterval) -> Reason? {
         guard let c = candidate else { return nil }
-        if let lastRow, now - lastRow < minGap, now - lastRow < interval { return nil }
+        if let lastRow, now - lastRow < minGap { return nil }
         candidate = nil
         lastClass = c.name
         return .soundChanged(c.name, at: c.time)

@@ -48,7 +48,7 @@ struct ContentView: View {
             SoundPanel(sound: session.sound, isRecording: session.recording.isRecording)
         case .map, .log, .accelerometer:
             TrackMapView(pastSegments: session.history.segments,
-                         sessionSegments: session.track.segments,
+                         sessionRuns: session.track.runs,
                          markers: LogMarker.markers(from: session.log.entries))
         }
     }

@@ -36,8 +36,15 @@ final class TrackTests: XCTestCase {
 
     func testCSVRoundTripSkipsTornLine() {
         let p = TrackPoint(timestamp: t0, latitude: 52.123456, longitude: 13.654321, horizontalAccuracy: 4)
-        let text = TrackCSV.header + "\n" + TrackCSV.line(p) + "\n" + "1000005,52.12"
-        XCTAssertEqual(TrackCSV.parse(text), [p])
+        var q = p
+        q.timestamp = t0.addingTimeInterval(5)
+        q.sound = SoundSummary(recentMaxLoudness: -42.5, medianLoudness: -60.1,
+                               recentSound: "speech", recentSoundConfidence: 0.75)
+        let text = TrackCSV.header + "\n" + TrackCSV.line(p) + "\n" + TrackCSV.line(q) + "\n" + "1000005,52.12"
+        XCTAssertEqual(TrackCSV.parse(text), [p, q])
+        XCTAssertTrue(TrackCSV.line(p).hasSuffix(",4,,,,"), TrackCSV.line(p))
+        // Files from before the sound columns.
+        XCTAssertEqual(TrackCSV.parse("1000000,52.123456,13.654321,4"), [p])
     }
 
     func testSegmentsSplitOnGap() {
@@ -46,6 +53,28 @@ final class TrackTests: XCTestCase {
         }
         XCTAssertEqual(Track.segments(pts, maxGap: 120).map(\.count), [3, 2])
         XCTAssertEqual(Track.segments([], maxGap: 120), [])
+    }
+
+    func testLoudnessBandBoundaries() {
+        XCTAssertNil(LoudnessBand(maxLoudness: nil))
+        XCTAssertEqual(LoudnessBand(maxLoudness: -60.1), .quiet)
+        XCTAssertEqual(LoudnessBand(maxLoudness: -60), .low)
+        XCTAssertEqual(LoudnessBand(maxLoudness: -50), .moderate)
+        XCTAssertEqual(LoudnessBand(maxLoudness: -40), .loud)
+        XCTAssertEqual(LoudnessBand(maxLoudness: -30), .veryLoud)
+        XCTAssertEqual(LoudnessBand(maxLoudness: 0), .veryLoud)
+    }
+
+    func testLoudnessRunsColourEachPieceByItsEndPoint() {
+        let pts = [nil, -70, -65, -35, nil].enumerated().map { i, db in
+            TrackPoint(timestamp: t0.addingTimeInterval(Double(i) * 5), latitude: Double(i), longitude: 0,
+                       horizontalAccuracy: 1, sound: db.map { SoundSummary(recentMaxLoudness: $0) })
+        }
+        let runs = Track.loudnessRuns(pts)
+        XCTAssertEqual(runs.map(\.band), [.quiet, .loud, nil])
+        // Runs share their joining point.
+        XCTAssertEqual(runs.map { $0.points.map(\.latitude) }, [[0, 1, 2], [2, 3], [3, 4]])
+        XCTAssertEqual(Track.loudnessRuns(Array(pts.prefix(1))), [])
     }
 
     func testMarkersSkipEntriesWithoutFixAndUseEmoji() {
@@ -61,22 +90,18 @@ final class TrackTests: XCTestCase {
     func testAutomaticRows() {
         let s = SoundSummary(recentMaxLoudness: -40, medianLoudness: -55, recentSound: "speech", recentSoundConfidence: 0.8)
         let change = LogEntry.soundChanged(timestamp: t0, fix: fix(0), sound: s)
-        let ambient = LogEntry.ambient(timestamp: t0, fix: fix(1), sound: nil)
         XCTAssertEqual(change.label, "sound")
-        XCTAssertEqual(ambient.label, "ambient")
         XCTAssertFalse(change.isKeyPress)
 
         let key = LogEntry(timestamp: t0, label: "flag", keys: [.middleLeft], fix: fix(2))
-        let m = LogMarker.markers(from: [change, ambient, key])
-        XCTAssertEqual(m.map(\.id), [0, 2])          // interval rows stay off the map
+        let m = LogMarker.markers(from: [change, key])
+        XCTAssertEqual(m.map(\.id), [0, 1])
         XCTAssertEqual(m[0].emoji, LogMarker.soundChangedEmoji)
         XCTAssertEqual(m[1].emoji, "🚩")
 
-        let lines = CSV.render([change, ambient]).split(separator: "\n")
+        let lines = CSV.render([change]).split(separator: "\n")
         XCTAssertTrue(lines[1].contains(",sound,,"), String(lines[1]))   // empty keys column
         XCTAssertTrue(lines[1].hasSuffix(",-40.0,-55.0,speech,0.80"), String(lines[1]))
-        XCTAssertTrue(lines[2].contains(",ambient,,"), String(lines[2]))
-        XCTAssertTrue(lines[2].hasSuffix(",,,,"), String(lines[2]))
     }
 
     func testEveryDefaultEntryHasAnEmoji() {
