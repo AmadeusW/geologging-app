@@ -47,11 +47,11 @@ final class SoundAutoLogger {
         }
     }
 
-    /// Every classifier result.
-    func classification(_ name: String, confidence: Double) {
+    /// Every classifier result; `time` is when it entered the row accumulator.
+    func classification(_ name: String, confidence: Double, at time: TimeInterval) {
         guard isActive() else { return }
         applySettings()
-        if let reason = auto.classification(name, confidence: confidence, at: AmbientSoundService.now) {
+        if let reason = auto.classification(name, confidence: confidence, at: time) {
             emit(reason)
         }
     }

@@ -74,6 +74,22 @@ final class SoundWindowTests: XCTestCase {
         XCTAssertNil(a.classification("siren", confidence: 0.95, at: 111))  // same class: not new
     }
 
+    func testAutoLogKeepsFirstDetectionTimeWhenSameSoundGetsMoreConfident() {
+        var a = SoundAutoLog(minGap: 5, interval: 20)
+        a.rowWritten(at: 100)
+        XCTAssertNil(a.classification("dog", confidence: 0.6, at: 101))
+        XCTAssertNil(a.classification("dog", confidence: 0.9, at: 104))
+        XCTAssertEqual(a.tick(at: 105), .soundChanged("dog", at: 101))
+    }
+
+    func testAutoLogRowDropsPendingCandidate() {
+        var a = SoundAutoLog(minGap: 5, interval: 20)
+        a.rowWritten(at: 100)
+        XCTAssertNil(a.classification("dog", confidence: 0.6, at: 101))
+        a.rowWritten(at: 103)                                              // key row used up the dog
+        XCTAssertNil(a.tick(at: 108))
+    }
+
     func testAutoLogImmediateWhenGapIsOver() {
         var a = SoundAutoLog(minGap: 5)
         a.rowWritten(at: 100)

@@ -126,7 +126,8 @@ public struct SoundAutoLog {
                                         at now: TimeInterval) -> Reason? {
         guard confidence > threshold, name != lastClass else { return nil }
         if confidence > (candidate?.confidence ?? -.infinity) {
-            candidate = (name, confidence, now)
+            // Same sound, more confident: keep when it was first detected.
+            candidate = (name, confidence, candidate?.name == name ? candidate!.time : now)
         }
         return fireCandidate(at: now)
     }
@@ -143,7 +144,11 @@ public struct SoundAutoLog {
         return now - lastRow >= interval ? .interval : nil
     }
 
-    public mutating func rowWritten(at time: TimeInterval) { lastRow = time }
+    /// The row used up the audio so far, so a pending candidate is dropped too.
+    public mutating func rowWritten(at time: TimeInterval) {
+        lastRow = time
+        candidate = nil
+    }
 
     /// Forget everything, e.g. when recording pauses.
     public mutating func reset() {

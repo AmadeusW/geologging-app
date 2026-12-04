@@ -35,7 +35,12 @@ final class AmbientSoundService {
     /// Called after the result is in the row accumulator (so rows written from here include it)
     /// and before it is added to the recent period (so a period restarted from here starts
     /// with it).
-    @ObservationIgnored var onClassification: ((_ name: String, _ confidence: Double) -> Void)?
+    /// `time` is when the result was added (`now` clock).
+    @ObservationIgnored var onClassification: ((_ name: String, _ confidence: Double, _ time: TimeInterval) -> Void)?
+
+    /// Capture is stopping (any reason): last chance to `drain()` what was captured. The rest is
+    /// discarded right after, so a (re)start begins empty.
+    @ObservationIgnored var onStop: (() -> Void)?
 
     /// iOS Settings > GeoLog > Microphone (`soundWindow`): seconds covered by the graph and the
     /// "recent" stats. 10 s if never set. Re-read on every reading.
@@ -113,7 +118,6 @@ final class AmbientSoundService {
         }
         isDenied = false
         guard !Task.isCancelled, wanted else { return }
-        accumulator.reset()        // first row after (re)start covers only time since now
         startEngine()
         watchers = [
             Task { [weak self] in
@@ -171,14 +175,15 @@ final class AmbientSoundService {
             guard format.sampleRate > 0 else { throw CocoaError(.featureUnsupported) }
 
             let analyzer = SNAudioStreamAnalyzer(format: format)
+            let source = ObjectIdentifier(analyzer)
             let observer = ClassificationObserver { [weak self] name, confidence in
-                Task { @MainActor in self?.addClassification(name, confidence: confidence) }
+                Task { @MainActor in self?.addClassification(name, confidence: confidence, from: source) }
             }
             try analyzer.add(try SNClassifySoundRequest(classifierIdentifier: .version1), withObserver: observer)
 
             Self.installTap(on: engine.inputNode, format: format, analyzer: analyzer, queue: analysisQueue) {
                 [weak self] loudness in
-                Task { @MainActor in self?.addLevel(loudness) }
+                Task { @MainActor in self?.addLevel(loudness, from: source) }
             }
             try engine.start()
             self.engine = engine
@@ -188,6 +193,7 @@ final class AmbientSoundService {
         } catch {
             print("Microphone start failed: \(error)")
             stopEngine()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 
@@ -199,6 +205,8 @@ final class AmbientSoundService {
         analyzer = nil
         observer = nil
         let wasRunning = isRunning
+        if wasRunning { onStop?() }
+        accumulator.reset()
         isRunning = false
         currentLoudness = nil
         soundNow = nil
@@ -221,8 +229,13 @@ final class AmbientSoundService {
         }
     }
 
-    private func addLevel(_ loudness: Double) {
-        guard isRunning else { return }
+    /// Results still queued from an earlier capture (`source` no longer current) are dropped.
+    private func isCurrent(_ source: ObjectIdentifier) -> Bool {
+        analyzer.map(ObjectIdentifier.init) == source
+    }
+
+    private func addLevel(_ loudness: Double, from source: ObjectIdentifier) {
+        guard isCurrent(source) else { return }
         let now = Self.now, window = Self.windowDuration
         accumulator.addLevel(loudness, at: now)
         currentLoudness = loudness
@@ -233,11 +246,11 @@ final class AmbientSoundService {
                                  median: period.median, max: period.maxAverage))
     }
 
-    private func addClassification(_ name: String, confidence: Double) {
-        guard isRunning else { return }
+    private func addClassification(_ name: String, confidence: Double, from source: ObjectIdentifier) {
+        guard isCurrent(source) else { return }
         let now = Self.now
         accumulator.addClassification(name, confidence: confidence, at: now)
-        onClassification?(name, confidence)
+        onClassification?(name, confidence, now)
         soundNow = name
         soundNowConfidence = confidence
         period.addClassification(name, confidence: confidence, at: now)

@@ -53,7 +53,7 @@ public enum CSV {
                     String(format: "%.6f", f.latitude),
                     String(format: "%.6f", f.longitude),
                     String(format: "%.1f", f.horizontalAccuracy),
-                    String(format: "%.1f", e.timestamp.timeIntervalSince(f.timestamp)),
+                    String(format: "%.1f", max(0, e.timestamp.timeIntervalSince(f.timestamp))),
                 ]
             } else {
                 fields += ["", "", "", ""]

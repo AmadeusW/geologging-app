@@ -4,7 +4,8 @@ Native iOS app (SwiftUI) used while walking around a city. A 9-key USB keypad (o
 3x3 grid) drives a state machine; each completed key sequence becomes a log row:
 `timestamp, label, keys, latitude, longitude, accuracy_m, fix_age_s, recent_max_loudness_db,
 median_loudness_db, recent_sound, recent_sound_confidence` (sound columns named after the panel rows,
-covering the time since the previous row).
+covering the time since the previous row: each row is stamped when its audio ends, so its audio
+runs from the previous row's timestamp to its own).
 Rows live in memory and are flushed to a CSV in the app's Documents folder every 60 s
 (visible in the Files app: file sharing is enabled).
 
@@ -42,7 +43,10 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
     previous row have passed (a more confident new class meanwhile replaces it). Then two rows:
     "ambient" = since the previous row until `soundPreRoll` s (default 2) before detection, and
     "sound" = since then (🔊 on the map); the recent window restarts. Also "ambient" when no row
-    was written for `soundLogInterval` s (default 20). "ambient" rows aren't on the map.
+    was written for `soundLogInterval` s (default 20), and when the mic stops for any reason
+    (recording off, app inactive/background, interruption, restart; written before the flush).
+    Stop/restart then clears all sound state. The split "ambient" row is stamped at its cutoff.
+    "ambient" rows aren't on the map.
   - `ScreenDimmer`, `ContentView` (layout), `Storage`, `ConfigFile`
 - Map layers: past sessions (faint blue), this session (orange), logged-entry emoji markers
   (same emoji as the keypad, from `SequenceMap.default`). User-editable JSON in Documents,
