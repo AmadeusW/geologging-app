@@ -3,10 +3,11 @@ import MapKit
 import GeoLogCore
 
 /// MapKit does the work: user dot, heading, camera follow, tiles. We only declare the layers:
-///   1. past sessions (faint blue)  2. this session (orange)  3. logged entries (icons)
+///   1. past sessions (faint blue)  2. this session, coloured by max loudness (blue = no mic data)
+///   3. logged entries (icons)
 struct TrackMapView: View {
     let pastSegments: [[TrackPoint]]
-    let sessionSegments: [[TrackPoint]]
+    let sessionRuns: [TrackRun]
     let markers: [LogMarker]
 
     @State private var camera = MapCameraPosition.userLocation(followsHeading: true, fallback: .automatic)
@@ -19,9 +20,9 @@ struct TrackMapView: View {
                 MapPolyline(coordinates: pastSegments[i].map(\.coordinate))
                     .stroke(.blue.opacity(0.5), lineWidth: 3)
             }
-            ForEach(sessionSegments.indices, id: \.self) { i in
-                MapPolyline(coordinates: sessionSegments[i].map(\.coordinate))
-                    .stroke(.orange, lineWidth: 4)
+            ForEach(sessionRuns.indices, id: \.self) { i in
+                MapPolyline(coordinates: sessionRuns[i].points.map(\.coordinate))
+                    .stroke(sessionRuns[i].band.color, lineWidth: 4)
             }
             ForEach(markers) { marker in
                 Annotation(marker.label, coordinate: marker.coordinate) {
@@ -51,6 +52,19 @@ private struct MarkerIcon: View {
 
 private extension TrackPoint {
     var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
+}
+
+private extension Optional<LoudnessBand> {
+    var color: Color {
+        switch self {
+        case .quiet: .green
+        case .low: Color(red: 0.6, green: 0.85, blue: 0.1)     // yellow-green
+        case .moderate: .yellow
+        case .loud: .orange
+        case .veryLoud: .red
+        case nil: .blue
+        }
+    }
 }
 
 private extension LogMarker {

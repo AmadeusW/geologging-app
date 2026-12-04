@@ -6,12 +6,17 @@ public struct TrackPoint: Equatable {
     public var latitude: Double
     public var longitude: Double
     public var horizontalAccuracy: Double
+    /// What the microphone heard since the previous point (max / median loudness, best class);
+    /// nil = no microphone data.
+    public var sound: SoundSummary?
 
-    public init(timestamp: Date, latitude: Double, longitude: Double, horizontalAccuracy: Double) {
+    public init(timestamp: Date, latitude: Double, longitude: Double, horizontalAccuracy: Double,
+                sound: SoundSummary? = nil) {
         self.timestamp = timestamp
         self.latitude = latitude
         self.longitude = longitude
         self.horizontalAccuracy = horizontalAccuracy
+        self.sound = sound
     }
 }
 
@@ -63,24 +68,33 @@ public struct TrackSampler {
     }
 }
 
-/// Append-only text format, one point per line: `unix_seconds,lat,lon,accuracy_m`.
+/// Append-only text format, one point per line: `unix_seconds,lat,lon,accuracy_m` and the sound
+/// since the previous point (`CSV.soundFields`, empty when the mic was off).
 /// Appending a line never rewrites the file, so each write is O(1) and a crash loses at most
-/// the buffered points. Malformed lines (e.g. a torn last line) are skipped on read.
+/// the buffered points. Malformed lines (e.g. a torn last line) are skipped on read; files from
+/// before the sound columns (4 fields) still load.
 public enum TrackCSV {
-    public static let header = "unix_time,latitude,longitude,accuracy_m"
+    public static let header = "unix_time,latitude,longitude,accuracy_m,max_loudness_db,median_loudness_db,sound,sound_confidence"
 
     public static func line(_ p: TrackPoint) -> String {
-        String(format: "%d,%.6f,%.6f,%.0f", Int(p.timestamp.timeIntervalSince1970.rounded()),
-               p.latitude, p.longitude, p.horizontalAccuracy)
+        ([String(format: "%d,%.6f,%.6f,%.0f", Int(p.timestamp.timeIntervalSince1970.rounded()),
+                 p.latitude, p.longitude, p.horizontalAccuracy)] + CSV.soundFields(p.sound))
+            .joined(separator: ",")
     }
 
     public static func parse(_ text: String) -> [TrackPoint] {
         text.split(whereSeparator: \.isNewline).compactMap { raw in
-            let f = raw.split(separator: ",", omittingEmptySubsequences: false)
-            guard f.count == 4, let t = Double(f[0]), let lat = Double(f[1]),
+            let f = raw.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            guard f.count == 4 || f.count == 8, let t = Double(f[0]), let lat = Double(f[1]),
                   let lon = Double(f[2]), let acc = Double(f[3]) else { return nil }
+            var sound: SoundSummary?
+            if f.count == 8, f[4...].contains(where: { !$0.isEmpty }) {
+                sound = SoundSummary(recentMaxLoudness: Double(f[4]), medianLoudness: Double(f[5]),
+                                     recentSound: f[6].isEmpty ? nil : f[6],
+                                     recentSoundConfidence: Double(f[7]))
+            }
             return TrackPoint(timestamp: Date(timeIntervalSince1970: t),
-                              latitude: lat, longitude: lon, horizontalAccuracy: acc)
+                              latitude: lat, longitude: lon, horizontalAccuracy: acc, sound: sound)
         }
     }
 }
@@ -100,5 +114,54 @@ public enum Track {
         }
         if !current.isEmpty { result.append(current) }
         return result
+    }
+
+    /// Splits one segment into runs of the same loudness band, for colouring. The piece from
+    /// point i-1 to point i takes point i's band (the audio heard while walking it). Neighbouring
+    /// runs share their joining point, so the line stays continuous.
+    public static func loudnessRuns(_ segment: [TrackPoint]) -> [TrackRun] {
+        var runs: [TrackRun] = []
+        for (previous, point) in zip(segment, segment.dropFirst()) {
+            let band = LoudnessBand(maxLoudness: point.sound?.recentMaxLoudness)
+            if let last = runs.last, last.band == band {
+                runs[runs.count - 1].points.append(point)
+            } else {
+                runs.append(TrackRun(band: band, points: [previous, point]))
+            }
+        }
+        return runs
+    }
+}
+
+/// Part of a track drawn in one colour.
+public struct TrackRun: Equatable {
+    /// nil = no microphone data.
+    public var band: LoudnessBand?
+    public var points: [TrackPoint]
+
+    public init(band: LoudnessBand?, points: [TrackPoint]) {
+        self.band = band
+        self.points = points
+    }
+}
+
+/// Max loudness (dBFS) in colour bands. A boundary value belongs to the louder band.
+public enum LoudnessBand: Equatable {
+    case quiet          // below -60
+    case low            // -60 ..< -50
+    case moderate       // -50 ..< -40
+    case loud           // -40 ..< -30
+    case veryLoud       // -30 and above
+
+    /// nil when there is no reading.
+    public init?(maxLoudness db: Double?) {
+        guard let db else { return nil }
+        switch db {
+        case ..<(-60): self = .quiet
+        case ..<(-50): self = .low
+        case ..<(-40): self = .moderate
+        case ..<(-30): self = .loud
+        default: self = .veryLoud
+        }
     }
 }

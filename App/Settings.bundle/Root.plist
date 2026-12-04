@@ -46,11 +46,11 @@
         </dict>
         <dict>
             <key>Type</key><string>PSGroupSpecifier</string>
-            <key>FooterText</key><string>Recent window: seconds shown in the sound graph and covered by the "recent" stats (default 10). While recording, the microphone logs rows by itself: an "ambient" row when nothing was logged for "log at least every" seconds (default 20); and when a new sound is detected (over 50 % confidence), at least "min gap" seconds after the previous row (default 5), an "ambient" row for what came before and a "sound" row for the new sound, split "sound starts before detection" seconds before it was detected (default 2). Any number works; empty or invalid uses the default.</string>
+            <key>FooterText</key><string>Graph window: seconds shown in the sound graph (default 10). The "recent" stats restart at every GPS track point, or after "recent stats at most" seconds without one (default 20). While recording, the microphone logs a "sound" row by itself when a new sound is detected (over 50 % confidence), at least "min gap" seconds after the previous row (default 5). The row covers the sound from "sound starts before detection" seconds before it was detected (default 2). Any number works; empty or invalid uses the default.</string>
         </dict>
         <dict>
             <key>Type</key><string>PSTextFieldSpecifier</string>
-            <key>Title</key><string>Recent window (s)</string>
+            <key>Title</key><string>Graph window (s)</string>
             <key>Key</key><string>soundWindow</string>
             <key>DefaultValue</key><string>10</string>
             <key>KeyboardType</key><string>NumbersAndPunctuation</string>
@@ -59,8 +59,8 @@
         </dict>
         <dict>
             <key>Type</key><string>PSTextFieldSpecifier</string>
-            <key>Title</key><string>Log at least every (s)</string>
-            <key>Key</key><string>soundLogInterval</string>
+            <key>Title</key><string>Recent stats at most (s)</string>
+            <key>Key</key><string>soundMaxStretch</string>
             <key>DefaultValue</key><string>20</string>
             <key>KeyboardType</key><string>NumbersAndPunctuation</string>
             <key>AutocorrectionType</key><string>No</string>

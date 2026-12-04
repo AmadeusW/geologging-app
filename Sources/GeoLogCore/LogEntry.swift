@@ -21,7 +21,8 @@ public struct LogEntry: Equatable {
     public var csvLabel: String?
     public var keys: [Key]
     public var fix: LocationFix?
-    /// Max sound level / best sound class since the previous entry; nil if the mic was off.
+    /// Max / median sound level and best sound class: key rows since the last GPS track point,
+    /// "sound" rows for the detected sound. nil if the mic was off.
     public var sound: SoundSummary?
 
     public init(timestamp: Date, label: String, csvLabel: String? = nil, keys: [Key], fix: LocationFix?,
@@ -58,16 +59,20 @@ public enum CSV {
             } else {
                 fields += ["", "", "", ""]
             }
-            let s = e.sound
-            fields += [
-                s?.recentMaxLoudness.map { String(format: "%.1f", $0) } ?? "",
-                s?.medianLoudness.map { String(format: "%.1f", $0) } ?? "",
-                s?.recentSound.map(escape) ?? "",
-                s?.recentSoundConfidence.map { String(format: "%.2f", $0) } ?? "",
-            ]
+            fields += soundFields(e.sound)
             lines.append(fields.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// max loudness, median loudness, sound, confidence; empty strings when nil.
+    public static func soundFields(_ s: SoundSummary?) -> [String] {
+        [
+            s?.recentMaxLoudness.map { String(format: "%.1f", $0) } ?? "",
+            s?.medianLoudness.map { String(format: "%.1f", $0) } ?? "",
+            s?.recentSound.map(escape) ?? "",
+            s?.recentSoundConfidence.map { String(format: "%.2f", $0) } ?? "",
+        ]
     }
 
     public static func escape(_ s: String) -> String {
@@ -81,16 +86,9 @@ public enum CSV {
 public extension LogEntry {
     /// Label of a row for a newly detected sound.
     static let soundChangedLabel = "sound"
-    /// Label of a row for background sound: nothing logged for the interval, or what was heard
-    /// just before a new sound.
-    static let ambientLabel = "ambient"
 
     static func soundChanged(timestamp: Date, fix: LocationFix?, sound: SoundSummary?) -> LogEntry {
         LogEntry(timestamp: timestamp, label: soundChangedLabel, keys: [], fix: fix, sound: sound)
-    }
-
-    static func ambient(timestamp: Date, fix: LocationFix?, sound: SoundSummary?) -> LogEntry {
-        LogEntry(timestamp: timestamp, label: ambientLabel, keys: [], fix: fix, sound: sound)
     }
 
     /// True for rows written by a key sequence (as opposed to the microphone).

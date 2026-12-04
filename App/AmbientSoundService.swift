@@ -27,25 +27,29 @@ final class AmbientSoundService {
     private(set) var soundNowConfidence: Double?
     /// Readings of the last `windowDuration` seconds, for the live graph. Cleared when stopped.
     private(set) var history = SoundHistory(duration: 10)
-    /// "Recent" stats (max level, median, top class); restarts every `windowDuration` seconds
-    /// or early via `restartPeriod()`.
-    private(set) var period = SoundPeriod(duration: 10)
+    /// "Recent" stats (max level, median, top class) since the last GPS track point: restarted
+    /// by `takeTrackSound()`, or by itself after `maxStretch`. Key rows store `period.summary`.
+    private(set) var period = SoundPeriod(maxDuration: 20)
 
     /// Every classification result (top class of each analysis window), on the main actor.
-    /// Called after the result is in the row accumulator (so rows written from here include it)
-    /// and before it is added to the recent period (so a period restarted from here starts
-    /// with it).
+    /// Called after the result is in the row accumulator (so rows written from here include it).
     /// `time` is when the result was added (`now` clock).
     @ObservationIgnored var onClassification: ((_ name: String, _ confidence: Double, _ time: TimeInterval) -> Void)?
 
-    /// Capture is stopping (any reason): last chance to `drain()` what was captured. The rest is
-    /// discarded right after, so a (re)start begins empty.
+    /// Capture is stopping (any reason). What was captured is discarded right after, so a
+    /// (re)start begins empty.
     @ObservationIgnored var onStop: (() -> Void)?
 
-    /// iOS Settings > GeoLog > Microphone (`soundWindow`): seconds covered by the graph and the
-    /// "recent" stats. 10 s if never set. Re-read on every reading.
+    /// iOS Settings > GeoLog > Microphone (`soundWindow`): seconds covered by the graph.
+    /// 10 s if never set. Re-read on every reading.
     static var windowDuration: TimeInterval {
         SettingValue.seconds(UserDefaults.standard.object(forKey: "soundWindow"), default: 10)
+    }
+
+    /// iOS Settings > GeoLog > Microphone (`soundMaxStretch`): longest the "recent" stats run
+    /// without a GPS track point. 20 s if never set. Re-read on every reading.
+    static var maxStretch: TimeInterval {
+        SettingValue.seconds(UserDefaults.standard.object(forKey: "soundMaxStretch"), default: 20)
     }
 
     /// Clock used for readings and periods (same as `SoundReading.time`).
@@ -64,6 +68,7 @@ final class AmbientSoundService {
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: "micEnabled") as? Bool ?? true }
     private static let inputKey = "micInputUID"
 
+    /// Audio since the last "sound" row, kept with times so the row can start at the pre-roll.
     @ObservationIgnored private var accumulator = SoundAccumulator()
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var analyzer: SNAudioStreamAnalyzer?
@@ -86,14 +91,22 @@ final class AmbientSoundService {
     }
 
     /// Max / median loudness and best class since the previous call (nil if nothing was captured).
+    /// For "sound" rows.
     func drain() -> SoundSummary? { accumulator.drain() }
 
-    /// Max / median loudness and best class from the last row until `cutoff` (`now` clock); the rest stays
-    /// for the next row.
+    /// Max / median loudness and best class from the previous drain until `cutoff` (`now`
+    /// clock); the rest stays for the next drain.
     func drain(before cutoff: TimeInterval) -> SoundSummary? { accumulator.drain(before: cutoff) }
 
-    /// Starts a new "recent" period now (e.g. right after an automatic log row).
-    func restartPeriod() { period.restart(at: Self.now) }
+    /// The "recent" period's stats, for the GPS track point being recorded (nil if nothing was
+    /// captured); a new period starts now. Also trims the "sound" row audio to the last
+    /// `keepRowAudio` seconds, the most a pending sound row can still need.
+    func takeTrackSound(keepRowAudio: TimeInterval) -> SoundSummary? {
+        let now = Self.now
+        _ = accumulator.drain(before: now - keepRowAudio)
+        defer { period.restart(at: now) }
+        return period.summary
+    }
 
     /// Starts or stops capture to match what should be happening now. Cheap to call often.
     func update(shouldRun: Bool) {
@@ -240,7 +253,7 @@ final class AmbientSoundService {
         accumulator.addLevel(loudness, at: now)
         currentLoudness = loudness
         history.duration = window
-        period.duration = window
+        period.maxDuration = Self.maxStretch
         period.addLevel(average: loudness, at: now)
         history.add(SoundReading(time: now, average: loudness,
                                  median: period.median, max: period.maxAverage))

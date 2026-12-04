@@ -5,8 +5,8 @@ import GeoLogCore
 /// and hands unsaved ones to the store on `flush()`.
 @Observable @MainActor
 final class TrackRecorder {
-    /// This session's line, split where GPS went quiet.
-    private(set) var segments: [[TrackPoint]] = []
+    /// This session's line, split where GPS went quiet and where the loudness band changes.
+    private(set) var runs: [TrackRun] = []
 
     @ObservationIgnored private var sampler: TrackSampler
     @ObservationIgnored private let maxGap: Double
@@ -20,11 +20,14 @@ final class TrackRecorder {
         self.store = store
     }
 
-    func offer(_ fix: LocationFix) {
-        guard let point = sampler.offer(fix) else { return }
+    /// `sound` is asked only when the fix is kept: it returns what was heard since the previous
+    /// kept point and starts over.
+    func offer(_ fix: LocationFix, sound: () -> SoundSummary?) {
+        guard var point = sampler.offer(fix) else { return }
+        point.sound = sound()
         points.append(point)
         unsaved.append(point)
-        segments = Track.segments(points, maxGap: maxGap)
+        runs = Track.segments(points, maxGap: maxGap).flatMap(Track.loudnessRuns)
     }
 
     func flush() {
