@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "swiftui-app-design@anthropic-plugin-directory": true
+  }
+}

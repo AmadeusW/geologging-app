@@ -1,25 +1,25 @@
 import SwiftUI
 import GeoLogCore
 
-/// Layout only: status line, key grid, map, and the black overlay shown while dimmed.
+/// Layout only: key grid, map (or the selected mode's view), bottom status bar, and the black overlay shown while dimmed.
 struct ContentView: View {
     let session: Session
+    /// Selected in the bottom bar. Modes without their own view yet show the map.
+    @State private var mode: DisplayMode = .map
 
     var body: some View {
         ZStack {
             VStack(spacing: 12) {
-                topBar
-
                 KeyGrid(legend: session.sequence.legend,
                         pending: session.sequence.pending,
                         flashes: session.sequence.flashes,
                         onPress: session.press)
 
-                TrackMapView(pastSegments: session.history.segments,
-                             sessionSegments: session.track.segments,
-                             markers: LogMarker.markers(from: session.log.entries))
+                modeView
                     .clipShape(.rect(cornerRadius: 16))
                     .frame(maxHeight: .infinity)
+
+                BottomBar(session: session, mode: $mode)
             }
             .padding()
             // Any touch (map pan/pinch/rotate included) restarts the dim countdown without
@@ -37,39 +37,19 @@ struct ContentView: View {
         .background(.black)
         .statusBarHidden(session.dimmer.isDimmed)
         .persistentSystemOverlays(session.dimmer.isDimmed ? .hidden : .automatic)
-        .sensoryFeedback(.impact, trigger: session.log.entries.count)
+        // Key-press rows only: automatic sound rows must not buzz.
+        .sensoryFeedback(.impact, trigger: session.log.entries.lazy.filter(\.isKeyPress).count)
     }
 
-    private var topBar: some View {
-        HStack {
-            Circle()
-                .fill(.red)
-                .frame(width: 10, height: 10)
-                .phaseAnimator([1.0, 0.15], trigger: session.recording.isRecording) { dot, opacity in
-                    dot.opacity(session.recording.isRecording ? opacity : 0)
-                } animation: { _ in .easeInOut(duration: 0.6) }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(session.recording.display(at: context.date))
-                    .font(.title3.monospacedDigit().bold())
-                    .foregroundStyle(.white)
-            }
-            Spacer()
-            Text(statusLine)
-                .font(.footnote.monospaced())
-                .foregroundStyle(.gray)
-            Button(session.recording.buttonTitle) { session.recording.toggle() }
-                .buttonStyle(.borderedProminent)
-                .tint(session.recording.isRecording ? .orange : .red)
-                .phaseAnimator([false, true, false, true, false],
-                               trigger: session.recording.promptCount) { button, lit in
-                    button.brightness(lit ? 0.5 : 0).scaleEffect(lit ? 1.15 : 1)
-                } animation: { _ in .easeInOut(duration: 0.15) }
+    /// The area between the key grid and the bottom bar, picked by `mode`.
+    @ViewBuilder private var modeView: some View {
+        switch mode {
+        case .microphone:
+            SoundPanel(sound: session.sound, isRecording: session.recording.isRecording)
+        case .map, .log, .accelerometer:
+            TrackMapView(pastSegments: session.history.segments,
+                         sessionSegments: session.track.segments,
+                         markers: LogMarker.markers(from: session.log.entries))
         }
-    }
-
-    private var statusLine: String {
-        let gps = session.location.isDenied ? "DENIED"
-            : session.location.latest.map { "±\(Int($0.horizontalAccuracy))m" } ?? "no fix"
-        return "gps \(gps)"
     }
 }

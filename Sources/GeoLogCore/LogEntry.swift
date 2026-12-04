@@ -21,18 +21,22 @@ public struct LogEntry: Equatable {
     public var csvLabel: String?
     public var keys: [Key]
     public var fix: LocationFix?
+    /// Max sound level / best sound class since the previous entry; nil if the mic was off.
+    public var sound: SoundSummary?
 
-    public init(timestamp: Date, label: String, csvLabel: String? = nil, keys: [Key], fix: LocationFix?) {
+    public init(timestamp: Date, label: String, csvLabel: String? = nil, keys: [Key], fix: LocationFix?,
+                sound: SoundSummary? = nil) {
         self.timestamp = timestamp
         self.label = label
         self.csvLabel = csvLabel
         self.keys = keys
         self.fix = fix
+        self.sound = sound
     }
 }
 
 public enum CSV {
-    public static let header = "timestamp,label,keys,latitude,longitude,accuracy_m,fix_age_s"
+    public static let header = "timestamp,label,keys,latitude,longitude,accuracy_m,fix_age_s,recent_max_loudness_db,median_loudness_db,recent_sound,recent_sound_confidence"
 
     public static func render(_ entries: [LogEntry]) -> String {
         let iso = ISO8601DateFormatter()
@@ -49,11 +53,18 @@ public enum CSV {
                     String(format: "%.6f", f.latitude),
                     String(format: "%.6f", f.longitude),
                     String(format: "%.1f", f.horizontalAccuracy),
-                    String(format: "%.1f", e.timestamp.timeIntervalSince(f.timestamp)),
+                    String(format: "%.1f", max(0, e.timestamp.timeIntervalSince(f.timestamp))),
                 ]
             } else {
                 fields += ["", "", "", ""]
             }
+            let s = e.sound
+            fields += [
+                s?.recentMaxLoudness.map { String(format: "%.1f", $0) } ?? "",
+                s?.medianLoudness.map { String(format: "%.1f", $0) } ?? "",
+                s?.recentSound.map(escape) ?? "",
+                s?.recentSoundConfidence.map { String(format: "%.2f", $0) } ?? "",
+            ]
             lines.append(fields.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
@@ -63,4 +74,25 @@ public enum CSV {
         guard s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return s }
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
+}
+
+/// Rows the microphone writes on its own (see `SoundAutoLog`). They have no keys, so the CSV
+/// `keys` column is empty; the detected class is in the `sound` column.
+public extension LogEntry {
+    /// Label of a row for a newly detected sound.
+    static let soundChangedLabel = "sound"
+    /// Label of a row for background sound: nothing logged for the interval, or what was heard
+    /// just before a new sound.
+    static let ambientLabel = "ambient"
+
+    static func soundChanged(timestamp: Date, fix: LocationFix?, sound: SoundSummary?) -> LogEntry {
+        LogEntry(timestamp: timestamp, label: soundChangedLabel, keys: [], fix: fix, sound: sound)
+    }
+
+    static func ambient(timestamp: Date, fix: LocationFix?, sound: SoundSummary?) -> LogEntry {
+        LogEntry(timestamp: timestamp, label: ambientLabel, keys: [], fix: fix, sound: sound)
+    }
+
+    /// True for rows written by a key sequence (as opposed to the microphone).
+    var isKeyPress: Bool { !keys.isEmpty }
 }

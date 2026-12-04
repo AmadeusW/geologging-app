@@ -30,3 +30,4 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         NSLocationWhenInUseUsageDescription: GeoLog stamps each logged entry with your position.
         NSLocationAlwaysAndWhenInUseUsageDescription: GeoLog keeps recording positions while the screen is off.
+        NSMicrophoneUsageDescription: GeoLog records the ambient sound level and sound type for each logged entry.

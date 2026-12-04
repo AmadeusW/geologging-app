@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import GeoLogCore
 
 /// Screen-off alternative: black UI and zero brightness after `delay` without input.
 /// `wake()` is the single entry point for "something happened".
@@ -10,8 +11,7 @@ final class ScreenDimmer {
     /// Seconds, from iOS Settings > GeoLog > Display (`dimDelay`); re-read on every restart so
     /// changes apply without relaunching. 10 s if never set.
     @ObservationIgnored private var delay: Duration {
-        let seconds = UserDefaults.standard.object(forKey: "dimDelay") as? Double ?? 10
-        return .seconds(max(1, seconds))
+        .seconds(SettingValue.seconds(UserDefaults.standard.object(forKey: "dimDelay"), default: 10))
     }
     @ObservationIgnored private var savedBrightness: CGFloat = 1
     @ObservationIgnored private var countdown: Task<Void, Never>?
