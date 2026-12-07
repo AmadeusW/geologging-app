@@ -104,6 +104,12 @@ public struct SoundAccumulator {
         return Self.summarize(levels[..<l], classes[..<c])
     }
 
+    /// Discards what was collected before `cutoff` (no summary computed).
+    public mutating func trim(before cutoff: TimeInterval) {
+        levels.removeFirst(levels.partition(by: { $0.time >= cutoff }))
+        classes.removeFirst(classes.partition(by: { $0.time >= cutoff }))
+    }
+
     public mutating func reset() {
         levels.removeAll()
         classes.removeAll()

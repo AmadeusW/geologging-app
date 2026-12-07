@@ -31,42 +31,28 @@ final class Session {
             guard recording.isRecording else { return }
             log.add(LogEntry(timestamp: Date(), label: label,
                              csvLabel: SequenceMap.default.csvLabel(for: keys),
-                             keys: keys, fix: location.latest, sound: sound.drain()))
+                             keys: keys, fix: location.latest, sound: sound.period.summary))
             autoLogger.rowWritten()
         }
-        // Automatic rows only while the mic is actually capturing: without sound data an
-        // interval row would only repeat the GPS track, which is recorded anyway.
+        // Automatic rows only while the mic is actually capturing.
         autoLogger.isActive = { [recording, sound] in recording.isRecording && sound.isRunning }
         sound.onClassification = { [autoLogger] name, confidence, time in
             autoLogger.classification(name, confidence: confidence, at: time)
         }
-        // Mic stopping (recording off, app inactive, interruption, restart): save what it heard
-        // like an interval row, then start the auto-logger over.
-        sound.onStop = { [log, location, sound, autoLogger] in
-            if let summary = sound.drain() {
-                log.add(.ambient(timestamp: Date(), fix: location.latest, sound: summary))
-            }
-            autoLogger.reset()
-        }
+        // Mic stopping (recording off, app inactive, interruption, restart): start the
+        // auto-logger over. What was heard is discarded.
+        sound.onStop = { [autoLogger] in autoLogger.reset() }
         autoLogger.onRow = { [log, location, sound] reason in
-            let now = Date(), fix = location.latest
             switch reason {
-            case .interval:
-                log.add(.ambient(timestamp: now, fix: fix, sound: sound.drain()))
             case .soundChanged(_, let detected):
-                // Split at `preRoll` before detection: what came before, then the new sound.
-                // Each row is stamped when its audio ends, so the ambient row gets the cutoff.
-                let cutoff = detected - SoundAutoLogger.preRoll
-                if let before = sound.drain(before: cutoff) {
-                    log.add(.ambient(timestamp: Date(timeIntervalSinceNow: cutoff - AmbientSoundService.now),
-                                     fix: fix, sound: before))
-                }
-                log.add(.soundChanged(timestamp: now, fix: fix, sound: sound.drain()))
-                sound.restartPeriod()      // the new sound starts a fresh "recent" window
+                // The row covers the new sound only: from `preRoll` before detection until now.
+                // What was heard before that is discarded (the map track carries loudness).
+                _ = sound.drain(before: detected - SoundAutoLogger.preRoll)
+                log.add(.soundChanged(timestamp: Date(), fix: location.latest, sound: sound.drain()))
             }
         }
-        location.onFix = { [track, recording] fix in
-            if recording.isRecording { track.offer(fix) }
+        location.onFix = { [track, recording, sound] fix in
+            if recording.isRecording { track.offer(fix) { sound.takeTrackSound() } }
         }
     }
 
@@ -120,7 +106,7 @@ final class Session {
 
     /// App is being terminated: stop location so no background session outlives it.
     func terminate() {
-        sound.update(shouldRun: false)     // first: its last row goes into the flush
+        sound.update(shouldRun: false)
         flush()
         location.stop()
     }
@@ -130,7 +116,7 @@ final class Session {
         switch phase {
         case .active: start()
         case .inactive:
-            sound.update(shouldRun: false)     // first: its last row goes into the flush
+            sound.update(shouldRun: false)
             flush()
         case .background:
             sound.update(shouldRun: false)

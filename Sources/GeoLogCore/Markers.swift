@@ -12,8 +12,7 @@ public struct LogMarker: Equatable, Identifiable {
     /// Shown for automatic "sound changed" rows.
     public static let soundChangedEmoji = "🔊"
 
-    /// Entries without a GPS fix cannot be placed and are skipped. Automatic interval
-    /// ("ambient") rows are skipped too: one every ~20 s would bury the map.
+    /// Entries without a GPS fix cannot be placed and are skipped.
     public static func markers(from entries: [LogEntry], map: SequenceMap = .default) -> [LogMarker] {
         entries.enumerated().compactMap { i, e in
             guard let fix = e.fix, let emoji = emoji(for: e, map: map) else { return nil }

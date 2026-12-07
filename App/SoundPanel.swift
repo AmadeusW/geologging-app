@@ -3,7 +3,7 @@ import GeoLogCore
 
 /// Microphone display mode: takes the map's place and shows what is being captured.
 /// Top: graph of the last `history.duration` seconds. Below: current level, then the "recent"
-/// stats of the current `SoundPeriod` (restarts every `period.duration` seconds).
+/// stats of the current `SoundPeriod` (restarts at every GPS track point, at most every `maxStretch` s).
 ///
 /// Service properties that change at the reading rate (current values, `history`, `period`) are only
 /// read inside the subviews, so only they re-render per reading.
@@ -62,7 +62,6 @@ private struct StatsSection: View {
 
     var body: some View {
         let period = sound.period
-        let window = "last \(Int(period.duration.rounded())) s"
         VStack(alignment: .leading, spacing: 6) {
             LevelRow(title: "Current loudness", db: sound.currentLoudness, tint: .orange)
             LevelRow(title: "Recent max loudness", db: period.maxAverage, tint: .red)
@@ -70,7 +69,7 @@ private struct StatsSection: View {
             Divider()
             ClassRow(title: "Sound now", name: sound.soundNow, confidence: sound.soundNowConfidence)
             ClassRow(title: "Recent sound", name: period.topClass, confidence: period.topConfidence)
-            Text("Recent and median values cover the \(window)")
+            Text("Recent and median values cover the time since the last GPS track point (at most \(AmbientSoundService.maxStretch, format: .number.precision(.fractionLength(0))) s)")
                 .font(.caption2)
                 .foregroundStyle(.gray)
         }
