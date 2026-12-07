@@ -3,9 +3,9 @@
 Native iOS app (SwiftUI) used while walking around a city. A 9-key USB keypad (or the on-screen
 3x3 grid) drives a state machine; each completed key sequence becomes a log row:
 `timestamp, label, keys, latitude, longitude, accuracy_m, fix_age_s, recent_max_loudness_db,
-median_loudness_db, recent_sound, recent_sound_confidence` (sound columns named after the panel rows,
+median_loudness_db, recent_sound, recent_sound_confidence, road_rms_ms2, road_mean_abs_ms2, road_peak_ms2` (sound columns named after the panel rows,
 covering the time since the previous row: each row is stamped when its audio ends, so its audio
-runs from the previous row's timestamp to its own).
+runs from the previous row's timestamp to its own; road columns likewise, see `road-surface.md`).
 Rows live in memory and are flushed to a CSV in the app's Documents folder every 60 s
 (visible in the Files app: file sharing is enabled).
 
@@ -16,6 +16,8 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
   interval), `TrackCSV` (append-only format), `Track.segments` (split on gaps).
   `Markers.swift`: `LogMarker` (entry placed on the map, emoji from `SequenceMap`).
   `SequenceMap.default` is the one table of sequence -> label -> emoji, shared by keypad and map.
+  `Motion.swift`: road roughness (`MotionMeter` band-pass + magnitude, `MotionAccumulator` per row,
+  `MotionHistory`, `MotionPeriod`). Design and reasons: `road-surface.md`.
   `AmbientSound.swift` / `SoundWindow.swift`: `LevelMeter`, `SoundAccumulator` (per log row),
   `SoundHistory` (graph), `SoundPeriod` ("recent" stats), `SoundAutoLog` (when the mic logs a row).
 - `Tests/GeoLogCoreTests/` - XCTest. Runs on Linux and macOS with `swift test`.
@@ -32,8 +34,12 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
     max / median loudness and most confident class since the last row via `SoundAccumulator` (Core). Runs only
     while recording and active. `micEnabled` toggle in Settings.bundle; device picked with the mic
     menu in the bottom bar's Microphone mode (`micInputUID`), since Settings.bundle can't list devices.
+  - `MotionService`: `CMMotionManager` device motion at 100 Hz -> `MotionMeter`; roughness (RMS, m/s²)
+    since the last row and since the last track point. Runs while recording and active.
+    `MotionPanel` + `MotionGraph` are the Accelerometer mode's view. Settings: `motionEnabled`,
+    `motionBandLow/High`, `motionWindow`. Track points carry `roughness` (map colouring not drawn yet).
   - `BottomBar`: timer/record button, display-mode buttons (Map, Log, Microphone,
-    Accelerometer), mode-specific control on the right. Map and Microphone have views; the others
+    Accelerometer), mode-specific control on the right. Map, Microphone and Accelerometer have views; the others
     show the map for now
   - `SoundPanel` + `SoundGraph`: Microphone mode's view in the map's place: scrolling level graph
     over the last `soundWindow` s (default 10), current loudness, recent max / median (restart every

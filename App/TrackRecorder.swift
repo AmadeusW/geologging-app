@@ -20,8 +20,11 @@ final class TrackRecorder {
         self.store = store
     }
 
-    func offer(_ fix: LocationFix) {
-        guard let point = sampler.offer(fix) else { return }
+    /// `roughness` is asked only when the fix becomes a track point (it hands over and restarts
+    /// the vibration collected since the previous point).
+    func offer(_ fix: LocationFix, roughness: () -> Double?) {
+        guard var point = sampler.offer(fix) else { return }
+        point.roughness = roughness()
         points.append(point)
         unsaved.append(point)
         segments = Track.segments(points, maxGap: maxGap)

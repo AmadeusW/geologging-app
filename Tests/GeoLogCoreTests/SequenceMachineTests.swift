@@ -175,8 +175,8 @@ final class CSVTests: XCTestCase {
         ])
         let lines = csv.split(separator: "\n").map(String.init)
         XCTAssertEqual(lines[0], CSV.header)
-        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,7-8,52.500000,13.250000,4.3,2.0,,,,")
-        XCTAssertEqual(lines[2], "2023-11-14T22:13:20.000Z,No fix,5,,,,,,,,")
+        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,7-8,52.500000,13.250000,4.3,2.0,,,,,,,")
+        XCTAssertEqual(lines[2], "2023-11-14T22:13:20.000Z,No fix,5,,,,,,,,,,,")
     }
 
     func testRenderWithSound() {
@@ -185,8 +185,17 @@ final class CSVTests: XCTestCase {
                                  recentSoundConfidence: 0.876)
         let csv = CSV.render([LogEntry(timestamp: t, label: "A", keys: [.center], fix: nil, sound: sound)])
         let lines = csv.split(separator: "\n").map(String.init)
-        XCTAssertTrue(lines[0].hasSuffix(",recent_max_loudness_db,median_loudness_db,recent_sound,recent_sound_confidence"))
-        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,5,,,,,-31.0,-42.5,car_horn,0.88")
+        XCTAssertTrue(lines[0].contains(",recent_max_loudness_db,median_loudness_db,recent_sound,recent_sound_confidence,"))
+        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,5,,,,,-31.0,-42.5,car_horn,0.88,,,")
+    }
+
+    func testRenderWithMotion() {
+        let t = Date(timeIntervalSince1970: 1_700_000_000)
+        let motion = MotionSummary(rms: 1.23456, meanAbs: 0.9, peak: 7.0004, sampleCount: 100)
+        let csv = CSV.render([LogEntry(timestamp: t, label: "A", keys: [.center], fix: nil, motion: motion)])
+        let lines = csv.split(separator: "\n").map(String.init)
+        XCTAssertTrue(lines[0].hasSuffix(",road_rms_ms2,road_mean_abs_ms2,road_peak_ms2"))
+        XCTAssertEqual(lines[1], "2023-11-14T22:13:20.000Z,A,5,,,,,,,,,1.235,0.900,7.000")
     }
 
     func testEscaping() {

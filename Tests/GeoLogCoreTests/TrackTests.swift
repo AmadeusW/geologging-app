@@ -40,6 +40,18 @@ final class TrackTests: XCTestCase {
         XCTAssertEqual(TrackCSV.parse(text), [p])
     }
 
+    func testCSVRoughnessAndOldFiles() {
+        let rough = TrackPoint(timestamp: t0, latitude: 1, longitude: 2, horizontalAccuracy: 4, roughness: 1.2345)
+        let line = TrackCSV.line(rough)
+        XCTAssertTrue(line.hasSuffix(",4,1.234") || line.hasSuffix(",4,1.235"), line)
+        XCTAssertEqual(TrackCSV.parse(line).first?.roughness ?? 0, 1.235, accuracy: 0.002)
+        // Written without roughness: empty last field. Old 4-field lines load with nil.
+        let plain = TrackPoint(timestamp: t0, latitude: 1, longitude: 2, horizontalAccuracy: 4)
+        XCTAssertTrue(TrackCSV.line(plain).hasSuffix(",4,"))
+        XCTAssertEqual(TrackCSV.parse(TrackCSV.line(plain)), [plain])
+        XCTAssertEqual(TrackCSV.parse("1000000,1.000000,2.000000,4"), [plain])
+    }
+
     func testSegmentsSplitOnGap() {
         let pts = [0, 5, 10, 200, 205].map {
             TrackPoint(timestamp: t0.addingTimeInterval($0), latitude: 0, longitude: 0, horizontalAccuracy: 1)
@@ -74,9 +86,9 @@ final class TrackTests: XCTestCase {
 
         let lines = CSV.render([change, ambient]).split(separator: "\n")
         XCTAssertTrue(lines[1].contains(",sound,,"), String(lines[1]))   // empty keys column
-        XCTAssertTrue(lines[1].hasSuffix(",-40.0,-55.0,speech,0.80"), String(lines[1]))
+        XCTAssertTrue(lines[1].hasSuffix(",-40.0,-55.0,speech,0.80,,,"), String(lines[1]))
         XCTAssertTrue(lines[2].contains(",ambient,,"), String(lines[2]))
-        XCTAssertTrue(lines[2].hasSuffix(",,,,"), String(lines[2]))
+        XCTAssertTrue(lines[2].hasSuffix(",,,,,,,"), String(lines[2]))
     }
 
     func testEveryDefaultEntryHasAnEmoji() {

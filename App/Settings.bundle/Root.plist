@@ -84,6 +84,44 @@
             <key>AutocorrectionType</key><string>No</string>
             <key>AutocapitalizationType</key><string>None</string>
         </dict>
+        <dict>
+            <key>Type</key><string>PSGroupSpecifier</string>
+            <key>Title</key><string>Road surface</string>
+            <key>FooterText</key><string>Measures road roughness with the accelerometer while recording: RMS of the vibration inside the pass band, in m/s². Every row and every track point gets the value for the time since the previous one. Band: vibration slower than "Band low" (pedalling, body sway) and faster than "Band high" is ignored; defaults 2 and 40 Hz, high is capped at 45 Hz. Band changes apply when recording starts. Recent window: seconds shown in the graph and covered by the "recent" stats (default 10).</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSToggleSwitchSpecifier</string>
+            <key>Title</key><string>Measure road surface</string>
+            <key>Key</key><string>motionEnabled</string>
+            <key>DefaultValue</key><true/>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Band low (Hz)</string>
+            <key>Key</key><string>motionBandLow</string>
+            <key>DefaultValue</key><string>2</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Band high (Hz)</string>
+            <key>Key</key><string>motionBandHigh</string>
+            <key>DefaultValue</key><string>40</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
+        </dict>
+        <dict>
+            <key>Type</key><string>PSTextFieldSpecifier</string>
+            <key>Title</key><string>Recent window (s)</string>
+            <key>Key</key><string>motionWindow</string>
+            <key>DefaultValue</key><string>10</string>
+            <key>KeyboardType</key><string>NumbersAndPunctuation</string>
+            <key>AutocorrectionType</key><string>No</string>
+            <key>AutocapitalizationType</key><string>None</string>
+        </dict>
     </array>
 </dict>
 </plist>

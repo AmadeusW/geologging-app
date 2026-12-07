@@ -6,6 +6,11 @@ import Foundation
 /// `allowZero` is false), which fall back to `default`.
 public enum SettingValue {
     public static func seconds(_ raw: Any?, default fallback: Double, allowZero: Bool = false) -> Double {
+        number(raw, default: fallback, allowZero: allowZero)
+    }
+
+    /// Same rules for any plain number (e.g. Hz).
+    public static func number(_ raw: Any?, default fallback: Double, allowZero: Bool = false) -> Double {
         let value: Double?
         switch raw {
         case let n as NSNumber: value = n.doubleValue

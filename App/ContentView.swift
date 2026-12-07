@@ -46,7 +46,9 @@ struct ContentView: View {
         switch mode {
         case .microphone:
             SoundPanel(sound: session.sound, isRecording: session.recording.isRecording)
-        case .map, .log, .accelerometer:
+        case .accelerometer:
+            MotionPanel(motion: session.motion, isRecording: session.recording.isRecording)
+        case .map, .log:
             TrackMapView(pastSegments: session.history.segments,
                          sessionSegments: session.track.segments,
                          markers: LogMarker.markers(from: session.log.entries))

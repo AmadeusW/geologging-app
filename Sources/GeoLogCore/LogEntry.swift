@@ -23,20 +23,23 @@ public struct LogEntry: Equatable {
     public var fix: LocationFix?
     /// Max sound level / best sound class since the previous entry; nil if the mic was off.
     public var sound: SoundSummary?
+    /// Road vibration since the previous entry; nil if the motion sensor was off.
+    public var motion: MotionSummary?
 
     public init(timestamp: Date, label: String, csvLabel: String? = nil, keys: [Key], fix: LocationFix?,
-                sound: SoundSummary? = nil) {
+                sound: SoundSummary? = nil, motion: MotionSummary? = nil) {
         self.timestamp = timestamp
         self.label = label
         self.csvLabel = csvLabel
         self.keys = keys
         self.fix = fix
         self.sound = sound
+        self.motion = motion
     }
 }
 
 public enum CSV {
-    public static let header = "timestamp,label,keys,latitude,longitude,accuracy_m,fix_age_s,recent_max_loudness_db,median_loudness_db,recent_sound,recent_sound_confidence"
+    public static let header = "timestamp,label,keys,latitude,longitude,accuracy_m,fix_age_s,recent_max_loudness_db,median_loudness_db,recent_sound,recent_sound_confidence,road_rms_ms2,road_mean_abs_ms2,road_peak_ms2"
 
     public static func render(_ entries: [LogEntry]) -> String {
         let iso = ISO8601DateFormatter()
@@ -64,6 +67,9 @@ public enum CSV {
                 s?.medianLoudness.map { String(format: "%.1f", $0) } ?? "",
                 s?.recentSound.map(escape) ?? "",
                 s?.recentSoundConfidence.map { String(format: "%.2f", $0) } ?? "",
+                e.motion.map { String(format: "%.3f", $0.rms) } ?? "",
+                e.motion.map { String(format: "%.3f", $0.meanAbs) } ?? "",
+                e.motion.map { String(format: "%.3f", $0.peak) } ?? "",
             ]
             lines.append(fields.joined(separator: ","))
         }
@@ -85,12 +91,14 @@ public extension LogEntry {
     /// just before a new sound.
     static let ambientLabel = "ambient"
 
-    static func soundChanged(timestamp: Date, fix: LocationFix?, sound: SoundSummary?) -> LogEntry {
-        LogEntry(timestamp: timestamp, label: soundChangedLabel, keys: [], fix: fix, sound: sound)
+    static func soundChanged(timestamp: Date, fix: LocationFix?, sound: SoundSummary?,
+                             motion: MotionSummary? = nil) -> LogEntry {
+        LogEntry(timestamp: timestamp, label: soundChangedLabel, keys: [], fix: fix, sound: sound, motion: motion)
     }
 
-    static func ambient(timestamp: Date, fix: LocationFix?, sound: SoundSummary?) -> LogEntry {
-        LogEntry(timestamp: timestamp, label: ambientLabel, keys: [], fix: fix, sound: sound)
+    static func ambient(timestamp: Date, fix: LocationFix?, sound: SoundSummary?,
+                        motion: MotionSummary? = nil) -> LogEntry {
+        LogEntry(timestamp: timestamp, label: ambientLabel, keys: [], fix: fix, sound: sound, motion: motion)
     }
 
     /// True for rows written by a key sequence (as opposed to the microphone).
