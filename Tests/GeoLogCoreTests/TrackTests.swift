@@ -118,4 +118,19 @@ final class TrackTests: XCTestCase {
         let e = LogEntry(timestamp: t0, label: "idling", keys: [.topRight], fix: fix(0))
         XCTAssertEqual(LogMarker.markers(from: [e], map: map)[0].emoji, "🚬")
     }
+
+    func testTrackCSVRoundTripsQuotedSound() {
+        let sound = SoundSummary(recentMaxLoudness: -30, medianLoudness: -40,
+                                 recentSound: "Dog, \"barking\"", recentSoundConfidence: 0.9)
+        let p = TrackPoint(timestamp: t0, latitude: 1, longitude: 2, horizontalAccuracy: 3, sound: sound)
+        XCTAssertEqual(TrackCSV.parse(TrackCSV.line(p)), [p])
+    }
+
+    func testAccumulatorTrimDropsOldAudio() {
+        var a = SoundAccumulator()
+        a.addLevel(-20, at: 1)
+        a.addLevel(-50, at: 10)
+        a.trim(before: 5)
+        XCTAssertEqual(a.current?.recentMaxLoudness, -50)
+    }
 }

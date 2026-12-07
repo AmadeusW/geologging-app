@@ -69,7 +69,7 @@ private struct StatsSection: View {
             Divider()
             ClassRow(title: "Sound now", name: sound.soundNow, confidence: sound.soundNowConfidence)
             ClassRow(title: "Recent sound", name: period.topClass, confidence: period.topConfidence)
-            Text("Recent and median values cover the time since the last GPS track point (at most \(Int(AmbientSoundService.maxStretch)) s)")
+            Text("Recent and median values cover the time since the last GPS track point (at most \(AmbientSoundService.maxStretch, format: .number.precision(.fractionLength(0))) s)")
                 .font(.caption2)
                 .foregroundStyle(.gray)
         }

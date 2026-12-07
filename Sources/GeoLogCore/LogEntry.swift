@@ -75,6 +75,26 @@ public enum CSV {
         ]
     }
 
+    /// Splits one CSV line into fields, undoing `escape` (quoted fields, doubled quotes).
+    public static func parseFields<S: StringProtocol>(_ line: S) -> [String] {
+        var fields: [String] = [], field = "", quoted = false
+        let chars = Array(line)
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            i += 1
+            if quoted {
+                if c != "\"" { field.append(c) }
+                else if i < chars.count, chars[i] == "\"" { field.append(c); i += 1 }
+                else { quoted = false }
+            } else if c == "\"" { quoted = true }
+            else if c == "," { fields.append(field); field = "" }
+            else { field.append(c) }
+        }
+        fields.append(field)
+        return fields
+    }
+
     public static func escape(_ s: String) -> String {
         guard s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return s }
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""

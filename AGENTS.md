@@ -9,6 +9,12 @@ all from the "recent" period: since the last GPS track point. A "sound" row inst
 Rows live in memory and are flushed to a CSV in the app's Documents folder every 60 s
 (visible in the Files app: file sharing is enabled).
 
+## Principles
+- Keep the app lean. Not recording means nothing accumulates: no sound, location or track data is
+  collected or buffered. Buffers are bounded by their own clock (e.g. sound-row audio is trimmed on
+  every reading), never by an external event such as a GPS fix that may not arrive.
+- Stopping the recording clears all caches (mic buffers, "recent" period, graph history, auto-logger).
+
 ## Layout
 - `Sources/GeoLogCore/` - pure Swift, Foundation only. `Key`, `SequenceMap` (sequence -> label),
   `SequenceMachine` (state machine, time injected), `LogEntry`/`CSV`. **All logic goes here.**
@@ -93,3 +99,13 @@ Rows live in memory and are flushed to a CSV in the app's Documents folder every
 2. Keypad mapping assumes numeric-keypad key codes (7 8 9 / 4 5 6 / 1 2 3). A macropad that
    sends top-row digits would need an extra mapping in `KeyboardMonitor`.
 3. Timeout value (default 5 s, configurable in iOS Settings).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for AmadeusW/geologging-app (via `gh`). See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

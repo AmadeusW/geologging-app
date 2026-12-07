@@ -99,11 +99,9 @@ final class AmbientSoundService {
     func drain(before cutoff: TimeInterval) -> SoundSummary? { accumulator.drain(before: cutoff) }
 
     /// The "recent" period's stats, for the GPS track point being recorded (nil if nothing was
-    /// captured); a new period starts now. Also trims the "sound" row audio to the last
-    /// `keepRowAudio` seconds, the most a pending sound row can still need.
-    func takeTrackSound(keepRowAudio: TimeInterval) -> SoundSummary? {
+    /// captured); a new period starts now.
+    func takeTrackSound() -> SoundSummary? {
         let now = Self.now
-        _ = accumulator.drain(before: now - keepRowAudio)
         defer { period.restart(at: now) }
         return period.summary
     }
@@ -251,6 +249,7 @@ final class AmbientSoundService {
         guard isCurrent(source) else { return }
         let now = Self.now, window = Self.windowDuration
         accumulator.addLevel(loudness, at: now)
+        trimRowAudio(at: now)
         currentLoudness = loudness
         history.duration = window
         period.maxDuration = Self.maxStretch
@@ -259,10 +258,17 @@ final class AmbientSoundService {
                                  median: period.median, max: period.maxAverage))
     }
 
+    /// A pending sound row needs at most `minGap` + `preRoll` s of audio; keep no more, whether
+    /// or not GPS fixes arrive.
+    private func trimRowAudio(at now: TimeInterval) {
+        accumulator.trim(before: now - (SoundAutoLogger.minGap + SoundAutoLogger.preRoll))
+    }
+
     private func addClassification(_ name: String, confidence: Double, from source: ObjectIdentifier) {
         guard isCurrent(source) else { return }
         let now = Self.now
         accumulator.addClassification(name, confidence: confidence, at: now)
+        trimRowAudio(at: now)
         onClassification?(name, confidence, now)
         soundNow = name
         soundNowConfidence = confidence

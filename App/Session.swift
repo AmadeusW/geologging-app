@@ -52,9 +52,7 @@ final class Session {
             }
         }
         location.onFix = { [track, recording, sound] fix in
-            // A sound row can start up to minGap + preRoll before it is written.
-            let keep = SoundAutoLogger.minGap + SoundAutoLogger.preRoll
-            if recording.isRecording { track.offer(fix) { sound.takeTrackSound(keepRowAudio: keep) } }
+            if recording.isRecording { track.offer(fix) { sound.takeTrackSound() } }
         }
     }
 

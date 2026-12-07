@@ -84,7 +84,7 @@ public enum TrackCSV {
 
     public static func parse(_ text: String) -> [TrackPoint] {
         text.split(whereSeparator: \.isNewline).compactMap { raw in
-            let f = raw.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            let f = CSV.parseFields(raw)
             guard f.count == 4 || f.count == 8, let t = Double(f[0]), let lat = Double(f[1]),
                   let lon = Double(f[2]), let acc = Double(f[3]) else { return nil }
             var sound: SoundSummary?
